@@ -223,8 +223,8 @@ export class StoreService {
         const previousQty = item.product.inventory.availableQty;
         const newQty = previousQty - item.quantity;
         const previousReservedQty = item.product.inventory.reservedQty;
-        await transaction.inventory.update({
-          where: { productId: item.productId },
+        await transaction.inventory.updateMany({
+          where: { productId: item.productId, tenantId: user.tenantId },
           data: {
             availableQty: newQty,
             reservedQty: previousReservedQty + item.quantity,
@@ -422,8 +422,8 @@ export class StoreService {
         const previousReservedQty = item.product.inventory.reservedQty;
         const newReservedQty = Math.max(0, previousReservedQty - item.quantity);
 
-        await transaction.inventory.update({
-          where: { productId: item.productId ?? '' },
+        await transaction.inventory.updateMany({
+          where: { productId: item.productId ?? '', tenantId },
           data: {
             availableQty: newAvailableQty,
             reservedQty: newReservedQty,

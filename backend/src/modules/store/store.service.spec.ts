@@ -25,7 +25,7 @@ describe('StoreService', () => {
       findMany: jest.fn(),
     },
     inventory: {
-      update: jest.fn(),
+      updateMany: jest.fn(),
     },
     stockMovement: {
       create: jest.fn(),
@@ -152,8 +152,8 @@ describe('StoreService', () => {
         }),
       }),
     );
-    expect(transaction.inventory.update).toHaveBeenCalledWith({
-      where: { productId: 'product-1' },
+    expect(transaction.inventory.updateMany).toHaveBeenCalledWith({
+      where: { productId: 'product-1', tenantId: 'tenant-1' },
       data: { availableQty: 8, reservedQty: 2 },
     });
     expect(transaction.stockMovement.create).toHaveBeenCalledWith(

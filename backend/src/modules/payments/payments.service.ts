@@ -288,8 +288,8 @@ export class PaymentsService {
       return;
     }
 
-    await this.prisma.payment.update({
-      where: { id: payment.id },
+    await this.prisma.payment.updateMany({
+      where: { id: payment.id, tenantId: payment.tenantId },
       data: {
         status: PaymentStatus.PENDING,
         providerReference: paymentDetails.id,
@@ -332,8 +332,8 @@ export class PaymentsService {
 
         const previousQty = item.product.inventory.reservedQty;
         const newQty = Math.max(0, previousQty - item.quantity);
-        await transaction.inventory.update({
-          where: { productId: item.productId ?? item.product.id },
+        await transaction.inventory.updateMany({
+          where: { productId: item.productId ?? item.product.id, tenantId: order.tenantId },
           data: { reservedQty: newQty },
         });
         await transaction.stockMovement.create({
@@ -397,8 +397,8 @@ export class PaymentsService {
       const previousAvailableQty = item.product.inventory.availableQty;
       const nextAvailableQty = previousAvailableQty + item.quantity;
 
-      await transaction.inventory.update({
-        where: { productId: item.productId ?? item.product.id },
+      await transaction.inventory.updateMany({
+        where: { productId: item.productId ?? item.product.id, tenantId: order.tenantId },
         data: {
           reservedQty: nextReservedQty,
           availableQty: nextAvailableQty,
@@ -470,8 +470,8 @@ export class PaymentsService {
 
           const previousQty = item.product.inventory.availableQty;
           const newQty = previousQty + item.quantity;
-          await transaction.inventory.update({
-            where: { productId: item.productId ?? item.product.id },
+          await transaction.inventory.updateMany({
+            where: { productId: item.productId ?? item.product.id, tenantId: order.tenantId },
             data: { availableQty: newQty },
           });
           await transaction.stockMovement.create({

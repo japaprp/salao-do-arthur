@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { NotificationChannel, NotificationStatus } from '@prisma/client';
@@ -35,8 +35,17 @@ export class NotificationsService {
   ) {}
 
   async registerDeviceToken(user: AuthenticatedUser, dto: RegisterDeviceTokenDto) {
-    return this.prisma.withTenant(user.tenantId, transaction =>
-      transaction.deviceToken.upsert({
+    return this.prisma.withTenant(user.tenantId, async transaction => {
+      const existingToken = await transaction.deviceToken.findUnique({
+        where: { token: dto.token },
+        select: { id: true, tenantId: true },
+      });
+
+      if (existingToken && existingToken.tenantId !== user.tenantId) {
+        throw new ConflictException('Token de dispositivo já registrado em outra barbearia.');
+      }
+
+      return transaction.deviceToken.upsert({
         where: { token: dto.token },
         create: {
           tenantId: user.tenantId,
@@ -54,8 +63,8 @@ export class NotificationsService {
           lastSeenAt: new Date(),
           deletedAt: null,
         },
-      }),
-    );
+      });
+    });
   }
 
   async notifyUser(input: PushNotificationInput): Promise<void> {

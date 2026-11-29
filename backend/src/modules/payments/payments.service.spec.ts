@@ -12,7 +12,7 @@ describe('PaymentsService', () => {
       update: jest.fn(),
     },
     inventory: {
-      update: jest.fn(),
+      updateMany: jest.fn(),
     },
     stockMovement: {
       create: jest.fn(),
@@ -22,6 +22,7 @@ describe('PaymentsService', () => {
   const prisma = {
     payment: {
       findFirst: jest.fn(),
+      updateMany: jest.fn(),
     },
     withTenant: jest.fn((_tenantId: string, operation: (client: typeof transaction) => unknown) =>
       operation(transaction),
@@ -79,8 +80,8 @@ describe('PaymentsService', () => {
       where: { id: 'order-1' },
       data: { status: OrderStatus.PAID, paidAt: expect.any(Date) },
     });
-    expect(transaction.inventory.update).toHaveBeenCalledWith({
-      where: { productId: 'product-1' },
+    expect(transaction.inventory.updateMany).toHaveBeenCalledWith({
+      where: { productId: 'product-1', tenantId: 'tenant-1' },
       data: { reservedQty: 0 },
     });
     expect(transaction.stockMovement.create).toHaveBeenCalledWith(
@@ -94,6 +95,22 @@ describe('PaymentsService', () => {
       }),
     );
     expect(loyaltyService.awardPaidOrder).toHaveBeenCalledWith('tenant-1', 'order-1');
+  });
+
+  it('keeps a pending payment update scoped to the payment tenant', async () => {
+    prisma.payment.findFirst.mockResolvedValue(buildPaymentFixture());
+
+    await service.applyProviderPaymentStatus({
+      id: 'mp-payment-1',
+      status: 'in_process',
+      externalReference: 'order-1',
+      raw: { id: 'mp-payment-1', status: 'in_process' },
+    });
+
+    expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+      where: { id: 'payment-1', tenantId: 'tenant-1' },
+      data: expect.objectContaining({ status: PaymentStatus.PENDING }),
+    });
   });
 
   it('cancels rejected payments and releases reserved stock', async () => {
@@ -120,8 +137,8 @@ describe('PaymentsService', () => {
         }),
       }),
     );
-    expect(transaction.inventory.update).toHaveBeenCalledWith({
-      where: { productId: 'product-1' },
+    expect(transaction.inventory.updateMany).toHaveBeenCalledWith({
+      where: { productId: 'product-1', tenantId: 'tenant-1' },
       data: {
         reservedQty: 0,
         availableQty: 10,
