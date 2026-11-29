@@ -320,11 +320,19 @@ export class AppointmentsRepository {
   }
 
   async removeTimeOff(id: string, tenantId: string): Promise<TimeOff> {
-    return this.prisma.withTenant(tenantId, transaction =>
-      transaction.timeOff.update({
-        where: { id },
+    return this.prisma.withTenant(tenantId, async transaction => {
+      const timeOff = await transaction.timeOff.findFirst({
+        where: { id, tenantId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!timeOff) {
+        throw new NotFoundException('Folga não encontrada.');
+      }
+
+      return transaction.timeOff.update({
+        where: { id: timeOff.id },
         data: { deletedAt: new Date() },
-      }),
-    );
+      });
+    });
   }
 }

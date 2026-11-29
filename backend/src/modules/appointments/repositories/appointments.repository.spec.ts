@@ -4,8 +4,8 @@ import { AppointmentsRepository } from './appointments.repository';
 describe('AppointmentsRepository tenant isolation', () => {
   const transaction = {
     timeOff: {
-      findFirst: jest.fn(),
-      update: jest.fn(),
+      findFirst: jest.fn<Promise<{ id: string } | null>, [unknown]>(),
+      update: jest.fn<Promise<{ id: string }>, [unknown]>(),
     },
   };
   const prisma = {
@@ -41,7 +41,7 @@ describe('AppointmentsRepository tenant isolation', () => {
 
     expect(transaction.timeOff.update).toHaveBeenCalledWith({
       where: { id: 'timeoff-1' },
-      data: { deletedAt: expect.any(Date) },
+      data: { deletedAt: expect.any(Date) as Date },
     });
   });
 });
