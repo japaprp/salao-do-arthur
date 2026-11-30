@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   DeliveryMethod,
   OrderStatus,
@@ -15,6 +16,7 @@ import { MercadoPagoCheckoutProvider } from '../payments/mercado-pago.provider';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { CheckoutDto } from './dto/checkout.dto';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto';
+import { SettingsService } from '../settings/settings.service';
 
 type CartWithItems = Prisma.CartGetPayload<{
   include: {
@@ -38,6 +40,8 @@ export class StoreService {
     private readonly prisma: PrismaService,
     private readonly clientsService: ClientsService,
     private readonly mercadoPagoProvider: MercadoPagoCheckoutProvider,
+    private readonly settingsService: SettingsService,
+    private readonly configService: ConfigService,
   ) {}
 
   async listProducts(tenantId: string) {
@@ -151,6 +155,7 @@ export class StoreService {
   }
 
   async checkout(user: AuthenticatedUser, dto: CheckoutDto) {
+    await this.assertCheckoutEnabled(user.tenantId);
     const client = await this.clientsService.findByUserIdAndTenant(user.userId, user.tenantId);
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
 
@@ -380,6 +385,29 @@ export class StoreService {
         orderBy: { createdAt: 'desc' },
       }),
     );
+  }
+
+  private async assertCheckoutEnabled(tenantId: string): Promise<void> {
+    const settings = await this.settingsService.getByTenantId(tenantId);
+    if (!settings.enableCheckout) {
+      throw new BadRequestException('Checkout online desativado para este estabelecimento.');
+    }
+
+    if (this.configService.get<string>('MERCADO_PAGO_CHECKOUT_READY') !== 'true') {
+      throw new BadRequestException('Checkout online ainda não foi liberado pela equipe técnica.');
+    }
+
+    const requiredProviderConfig = [
+      'MERCADO_PAGO_ACCESS_TOKEN',
+      'MERCADO_PAGO_WEBHOOK_SECRET',
+    ];
+    const missingConfig = requiredProviderConfig.filter(
+      key => !this.configService.get<string>(key)?.trim(),
+    );
+    const webhookUrl = this.configService.get<string>('MERCADO_PAGO_WEBHOOK_URL');
+    if (missingConfig.length > 0 || !webhookUrl?.startsWith('https://')) {
+      throw new BadRequestException('Checkout online indisponível: configuração do Mercado Pago incompleta.');
+    }
   }
 
   private async releaseCheckoutReservation(orderId: string, tenantId: string): Promise<void> {
