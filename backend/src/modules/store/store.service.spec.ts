@@ -100,8 +100,9 @@ describe('StoreService', () => {
       prisma as never,
       clientsService as never,
       mercadoPagoProvider as never,
+      settingsService as never,
+      configService as never,
     );
-    Object.assign(service, { settingsService, configService });
   });
 
   it('rejects checkout when tenant settings keep online checkout disabled', async () => {
