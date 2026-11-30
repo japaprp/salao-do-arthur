@@ -107,7 +107,7 @@ const DashboardPage: NextPage = () => {
                   icon={<TrendingIcon color="warning" />}
                   valueColor="warning.main"
                   footnote={`${summary?.monthlyCompletedAppointments ?? 0} concluídos no mês atual.`}
-                  onClick={() => router.push('/reports')}
+                  onClick={() => router.push('/finance')}
                 />
               </Grid>
             </Grid>

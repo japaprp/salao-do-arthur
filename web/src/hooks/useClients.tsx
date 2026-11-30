@@ -12,6 +12,18 @@ export const useClients = () =>
     },
   });
 
+export const useQuickCreateClient = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (data: { name: string; phone?: string }) =>
+      normalizeClient(await api.post('/clients/quick', data)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['clients'] });
+    },
+  });
+};
+
 export const useRedeemClientLoyalty = () => {
   const queryClient = useQueryClient();
 

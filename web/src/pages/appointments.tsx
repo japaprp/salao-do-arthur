@@ -27,13 +27,15 @@ import RemoveIcon from '@mui/icons-material/Remove';
 import SendIcon from '@mui/icons-material/Send';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import { AuthGuard } from '@/components/auth/AuthGuard';
+import { CancelAppointmentDialog } from '@/components/appointments/CancelAppointmentDialog';
+import { QuickAppointmentDialog } from '@/components/appointments/QuickAppointmentDialog';
+import { WaitlistCard } from '@/components/appointments/WaitlistCard';
 import { StatCard } from '@/components/dashboard/StatCard';
 import Layout from '@/components/layout/Layout';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import {
   useAppointments,
-  useCancelAppointmentWithPolicy,
   useCheckinAppointment,
   useCompleteAppointment,
   useConfirmAppointment,
@@ -108,6 +110,13 @@ const AppointmentsPage: NextPage = () => {
   const [visualScheduleDate, setVisualScheduleDate] = useState(() =>
     formatDateInputValue(new Date()),
   );
+  const [quickDialog, setQuickDialog] = useState<{
+    open: boolean;
+    date?: string;
+    time?: string;
+  }>({ open: false });
+  const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
+  const [pageFeedback, setPageFeedback] = useState<string | null>(null);
   const [timeOffForm, setTimeOffForm] = useState({
     professionalId: '',
     title: 'Bloqueio de agenda',
@@ -125,7 +134,6 @@ const AppointmentsPage: NextPage = () => {
   const confirmAppointment = useConfirmAppointment();
   const messageClient = useMessageAppointmentClient();
   const offerEarlierSlot = useOfferEarlierSlot();
-  const cancelWithPolicy = useCancelAppointmentWithPolicy();
   const checkinAppointment = useCheckinAppointment();
   const startAppointment = useStartAppointment();
   const completeAppointment = useCompleteAppointment();
@@ -182,12 +190,13 @@ const AppointmentsPage: NextPage = () => {
     appointmentDialogMode === 'edit' ? 'Alterar agendamento' : 'Novo agendamento';
 
   const openCreateAppointmentDialog = (scheduledAt = '') => {
-    setAppointmentFeedback(null);
-    setAppointmentDraft({
-      ...emptyAppointmentDraft,
-      scheduledAt,
+    const [datePart, timePart] = scheduledAt.split('T');
+    setPageFeedback(null);
+    setQuickDialog({
+      open: true,
+      date: datePart || undefined,
+      time: timePart || undefined,
     });
-    setAppointmentDialogMode('create');
   };
 
   const openEditAppointmentDialog = (appointment: Appointment) => {
@@ -263,25 +272,7 @@ const AppointmentsPage: NextPage = () => {
 
   const removeVisualScheduleSlot = (slot: VisualScheduleSlot) => {
     if (slot.appointment) {
-      const confirmed = window.confirm(
-        `Cancelar o agendamento de ${getAppointmentClientName(slot.appointment)} às ${formatAppointmentTime(
-          slot.appointment.scheduledAt,
-        )}?`,
-      );
-
-      if (!confirmed) {
-        return;
-      }
-
-      cancelWithPolicy.mutate(slot.appointment.id, {
-        onSuccess: (result) => {
-          window.alert(
-            result.feeApplies
-              ? `Cancelado com taxa sugerida de ${formatCurrency(result.cancellationFee)}.`
-              : 'Cancelado sem taxa pela política de 1 hora.',
-          );
-        },
-      });
+      setCancelTarget(slot.appointment);
       return;
     }
 
@@ -419,6 +410,19 @@ const AppointmentsPage: NextPage = () => {
                         }}
                       >
                         <Box
+                          role="button"
+                          tabIndex={0}
+                          aria-label={
+                            isOccupied
+                              ? `Agendamento de ${title} às ${slot.timeKey}`
+                              : `Agendar às ${slot.timeKey}`
+                          }
+                          onClick={() => openCreateAppointmentDialog(scheduledAt)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              openCreateAppointmentDialog(scheduledAt);
+                            }
+                          }}
                           sx={{
                             bgcolor: '#050505',
                             color: '#FFFFFF',
@@ -428,6 +432,7 @@ const AppointmentsPage: NextPage = () => {
                             flexDirection: 'column',
                             justifyContent: 'space-between',
                             overflow: 'hidden',
+                            cursor: 'pointer',
                           }}
                         >
                           <Box>
@@ -483,7 +488,7 @@ const AppointmentsPage: NextPage = () => {
                                 }
                                 size="small"
                                 onClick={() => removeVisualScheduleSlot(slot)}
-                                disabled={cancelWithPolicy.isLoading || createTimeOff.isLoading}
+                                disabled={createTimeOff.isLoading}
                                 sx={{
                                   color: '#050505',
                                   '& .MuiSvgIcon-root': { fontSize: 32 },
@@ -500,6 +505,14 @@ const AppointmentsPage: NextPage = () => {
                 })}
               </Grid>
             </Card>
+
+            {pageFeedback ? (
+              <Alert severity="info" sx={{ mb: 3 }} onClose={() => setPageFeedback(null)}>
+                {pageFeedback}
+              </Alert>
+            ) : null}
+
+            <WaitlistCard clients={clientList} services={serviceList} />
 
             <Card
               title="Pedidos para o Artur decidir"
@@ -875,19 +888,7 @@ const AppointmentsPage: NextPage = () => {
                           <Button
                             variant="outlined"
                             size="small"
-                            onClick={() =>
-                              cancelWithPolicy.mutate(appointment.id, {
-                                onSuccess: (result) => {
-                                  window.alert(
-                                    result.feeApplies
-                                      ? `Cancelado com taxa sugerida de ${formatCurrency(
-                                          result.cancellationFee,
-                                        )}.`
-                                      : 'Cancelado sem taxa pela política de 1 hora.',
-                                  );
-                                },
-                              })
-                            }
+                            onClick={() => setCancelTarget(appointment)}
                           >
                             Cancelar
                           </Button>
@@ -1019,6 +1020,24 @@ const AppointmentsPage: NextPage = () => {
                 </Button>
               </DialogActions>
             </Dialog>
+
+            <QuickAppointmentDialog
+              open={quickDialog.open}
+              onClose={() => setQuickDialog({ open: false })}
+              onCreated={(message) => setPageFeedback(message)}
+              initialDate={quickDialog.date}
+              initialTime={quickDialog.time}
+              appointments={appointmentList}
+              professionals={professionalList}
+              services={serviceList}
+              clients={clientList}
+            />
+
+            <CancelAppointmentDialog
+              appointment={cancelTarget}
+              onClose={() => setCancelTarget(null)}
+              onDone={(message) => setPageFeedback(message)}
+            />
           </Container>
         </Layout>
       </>

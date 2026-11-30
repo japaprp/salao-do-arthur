@@ -18,6 +18,10 @@ export class UsersService {
     return this.usersRepository.findByPhone(phone);
   }
 
+  async findByPhoneAndTenant(phone: string, tenantId: string) {
+    return this.usersRepository.findByPhoneAndTenant(phone, tenantId);
+  }
+
   async findById(id: string) {
     const user = await this.usersRepository.findById(id);
     if (!user) {

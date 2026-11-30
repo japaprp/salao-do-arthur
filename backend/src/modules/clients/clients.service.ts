@@ -1,8 +1,12 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import * as bcrypt from 'bcryptjs';
 import { ClientsRepository } from './repositories/clients.repository';
 import { UsersService } from '../users/users.service';
 import { ProfessionalsService } from '../professionals/professionals.service';
 import { CreateClientInput } from './dto/create-client.dto';
+import { QuickCreateClientDto } from './dto/quick-create-client.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
 
 @Injectable()
@@ -35,6 +39,47 @@ export class ClientsService {
     }
 
     return this.clientsRepository.create(createClientDto);
+  }
+
+  async quickCreate(quickCreateClientDto: QuickCreateClientDto, tenantId: string) {
+    const name = quickCreateClientDto.name.trim();
+    if (!name) {
+      throw new BadRequestException('Informe o nome do cliente.');
+    }
+
+    const phone = quickCreateClientDto.phone?.trim() || undefined;
+
+    if (phone) {
+      const existingUser = await this.usersService.findByPhoneAndTenant(phone, tenantId);
+      if (existingUser) {
+        const existingClient = await this.clientsRepository.findByUserIdAndTenant(
+          existingUser.id,
+          tenantId,
+        );
+        if (existingClient) {
+          return existingClient;
+        }
+
+        return this.clientsRepository.create({ userId: existingUser.id, tenantId });
+      }
+    }
+
+    const email = quickCreateClientDto.email?.trim() || `cliente-${randomUUID()}@barbeariadoartur.app`;
+    const emailInUse = await this.usersService.findByEmailAndTenant(email, tenantId);
+    if (emailInUse) {
+      throw new ConflictException('Já existe um cadastro com este e-mail.');
+    }
+
+    const user = await this.usersService.createUser({
+      email,
+      phone,
+      name,
+      role: UserRole.CLIENT,
+      tenantId,
+      passwordHash: await bcrypt.hash(randomUUID(), 10),
+    });
+
+    return this.clientsRepository.create({ userId: user.id, tenantId });
   }
 
   async findAllByTenant(tenantId: string) {

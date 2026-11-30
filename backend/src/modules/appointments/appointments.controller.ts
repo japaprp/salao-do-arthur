@@ -8,8 +8,10 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { AppointmentsService } from './appointments.service';
+import { WaitlistService } from './waitlist.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { CreateSelfAppointmentDto } from './dto/create-self-appointment.dto';
+import { BookWaitlistEntryDto, CreateWaitlistEntryDto } from './dto/create-waitlist-entry.dto';
 import { CreateTimeOffDto } from './dto/create-time-off.dto';
 import { GetAvailableSlotsDto } from './dto/get-available-slots.dto';
 import { MessageClientDto } from './dto/message-client.dto';
@@ -28,7 +30,10 @@ import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth('JWT-auth')
 export class AppointmentsController {
-  constructor(private readonly appointmentsService: AppointmentsService) {}
+  constructor(
+    private readonly appointmentsService: AppointmentsService,
+    private readonly waitlistService: WaitlistService,
+  ) {}
 
   @Post()
   @Roles(...STAFF_ROLES)
@@ -152,6 +157,61 @@ export class AppointmentsController {
   @ApiResponse({ status: 200, description: 'Bloqueio removido com sucesso' })
   removeTimeOff(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.appointmentsService.removeTimeOff(id, user.tenantId);
+  }
+
+  @Post('waitlist')
+  @Roles(...STAFF_ROLES)
+  @ApiOperation({ summary: 'Adicionar cliente à lista de espera' })
+  @ApiResponse({ status: 201, description: 'Interessado adicionado à lista de espera' })
+  createWaitlistEntry(
+    @Body() createWaitlistEntryDto: CreateWaitlistEntryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.waitlistService.create(user.tenantId, createWaitlistEntryDto);
+  }
+
+  @Get('waitlist')
+  @Roles(...STAFF_ROLES)
+  @ApiOperation({ summary: 'Listar interessados na lista de espera' })
+  @ApiResponse({ status: 200, description: 'Lista de espera retornada' })
+  listWaitlist(@CurrentUser() user: AuthenticatedUser) {
+    return this.waitlistService.list(user.tenantId);
+  }
+
+  @Get('waitlist/candidates')
+  @Roles(...STAFF_ROLES)
+  @ApiOperation({ summary: 'Listar interessados para um horário liberado' })
+  @ApiQuery({ name: 'date', required: false, description: 'Data do horário (YYYY-MM-DD)' })
+  @ApiQuery({ name: 'serviceId', required: false, description: 'Filtrar pelo serviço' })
+  @ApiResponse({ status: 200, description: 'Candidatos do horário retornados' })
+  waitlistCandidates(
+    @Query('date') date: string | undefined,
+    @Query('serviceId') serviceId: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.waitlistService.candidates(user.tenantId, { date, serviceId });
+  }
+
+  @Post('waitlist/:id/book')
+  @Roles(...STAFF_ROLES)
+  @ApiOperation({ summary: 'Reservar o horário liberado para um interessado' })
+  @ApiParam({ name: 'id', description: 'ID do interessado na lista de espera' })
+  @ApiResponse({ status: 201, description: 'Agendamento criado para o interessado' })
+  bookWaitlistEntry(
+    @Param('id') id: string,
+    @Body() bookWaitlistEntryDto: BookWaitlistEntryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.waitlistService.book(id, user.tenantId, bookWaitlistEntryDto);
+  }
+
+  @Delete('waitlist/:id')
+  @Roles(...STAFF_ROLES)
+  @ApiOperation({ summary: 'Remover interessado da lista de espera' })
+  @ApiParam({ name: 'id', description: 'ID do interessado na lista de espera' })
+  @ApiResponse({ status: 200, description: 'Interessado removido da lista de espera' })
+  removeWaitlistEntry(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.waitlistService.remove(id, user.tenantId);
   }
 
   @Get(':id')

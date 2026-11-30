@@ -2,6 +2,7 @@ import { Controller, Get, Post, Body, Param, Put, Delete, UseGuards } from '@nes
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { ClientsService } from './clients.service';
 import { CreateClientDto } from './dto/create-client.dto';
+import { QuickCreateClientDto } from './dto/quick-create-client.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -25,6 +26,17 @@ export class ClientsController {
       ...createClientDto,
       tenantId: user.tenantId,
     });
+  }
+
+  @Post('quick')
+  @Roles(...STAFF_ROLES)
+  @ApiOperation({ summary: 'Cadastrar cliente apenas com nome e telefone' })
+  @ApiResponse({ status: 201, description: 'Cliente criado ou reaproveitado pelo telefone' })
+  quickCreate(
+    @Body() quickCreateClientDto: QuickCreateClientDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.clientsService.quickCreate(quickCreateClientDto, user.tenantId);
   }
 
   @Get()

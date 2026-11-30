@@ -40,6 +40,14 @@ export class UsersRepository {
     });
   }
 
+  async findByPhoneAndTenant(phone: string, tenantId: string): Promise<User | null> {
+    return this.prisma.withTenant(tenantId, transaction =>
+      transaction.user.findFirst({
+        where: { phone, tenantId },
+      }),
+    );
+  }
+
   async createUser(data: {
     email: string;
     phone?: string;

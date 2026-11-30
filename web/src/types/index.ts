@@ -211,6 +211,30 @@ export interface TimeOff {
   professional?: Professional | null;
 }
 
+export interface WaitlistEntry {
+  id: string;
+  tenantId: string;
+  clientId: string;
+  serviceId: string;
+  preferredProfessionalId?: string | null;
+  preferredDate?: IsoDateTimeString | null;
+  timeWindowStart?: string | null;
+  timeWindowEnd?: string | null;
+  status: string;
+  notes?: string | null;
+  createdAt: IsoDateTimeString;
+  client?: Client;
+  service?: Service;
+}
+
+export interface CreateWaitlistEntryDto {
+  clientId: string;
+  serviceId: string;
+  preferredProfessionalId?: string;
+  preferredDate?: IsoDateTimeString;
+  notes?: string;
+}
+
 export interface CreateTimeOffDto {
   professionalId?: string;
   title: string;
