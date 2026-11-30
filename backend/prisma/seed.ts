@@ -9,10 +9,13 @@ import {
   WeekDay,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { assertDemoSeedAllowed } from '../src/config/seed-safety';
 
 const prisma = new PrismaClient();
 
 async function main() {
+  assertDemoSeedAllowed(process.env);
+
   const tenant = await prisma.tenant.upsert({
     where: { subdomain: 'barbearia-do-artur' },
     update: {

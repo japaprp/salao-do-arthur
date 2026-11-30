@@ -59,6 +59,21 @@ Credenciais seeded:
 - relatórios consolidados: `GET /api/reports/overview`
 - onboarding admin: `POST /api/auth/register/admin`
 
+## Produção: provisionamento seguro
+
+O seed de demonstração (`prisma/seed.ts`) cria contas com senhas públicas e é **bloqueado** quando `NODE_ENV=production` (guarda em `src/config/seed-safety.ts`). Para criar o estabelecimento e o administrador reais, depois de `npm run prisma:migrate:deploy`:
+
+```bash
+PROVISION_TENANT_NAME="Barbearia do Artur" \
+PROVISION_TENANT_SUBDOMAIN="barbearia-do-artur" \
+PROVISION_ADMIN_NAME="Artur" \
+PROVISION_ADMIN_EMAIL="admin@seudominio.com" \
+PROVISION_ADMIN_PASSWORD="<senha forte, 12+ caracteres>" \
+npm run prisma:seed:prod
+```
+
+O script recusa e-mails e senhas do seed demonstrativo, exige senha com letras e números (ou `PROVISION_ADMIN_PASSWORD_HASH` com hash bcrypt), é idempotente — não reescreve a senha de um administrador existente — e não cria dados de demonstração. Execute-o uma única vez por ambiente, com os valores fornecidos como variáveis de ambiente/segredos (nunca no código).
+
 ## Observação importante
 
 O `schema.prisma` é a fonte de verdade para o banco local. Se houver divergência com `database/schema.sql`, priorize o Prisma para desenvolvimento.

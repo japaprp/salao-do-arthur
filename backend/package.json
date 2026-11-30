@@ -26,6 +26,7 @@
     "prisma:migrate:baseline:initial": "prisma migrate resolve --applied 202604190001_initial_schema",
     "prisma:studio": "prisma studio",
     "prisma:seed": "prisma db seed",
+    "prisma:seed:prod": "ts-node --transpile-only prisma/seed.production.ts",
     "smoke:client-flow": "ts-node --transpile-only scripts/smoke-client-flow.ts"
   },
   "prisma": {

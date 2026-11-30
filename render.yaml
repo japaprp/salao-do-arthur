@@ -9,7 +9,6 @@ services:
     autoDeployTrigger: commit
     buildCommand: export DATABASE_URL="mysql://placeholder:placeholder@127.0.0.1:3306/placeholder" && npm ci --include=dev && npm run prisma:generate && npm run build
     startCommand: npm run prisma:migrate:deploy && npm run start:prod
-    initialDeployHook: npm run prisma:seed
     healthCheckPath: /api/health/ready
     envVars:
       - key: NODE_ENV
@@ -31,6 +30,16 @@ services:
       - key: LOG_LEVEL
         value: info
       - key: DATABASE_URL
+        sync: false
+      # Provisionamento único do estabelecimento e do administrador reais.
+      # Preencha no dashboard e rode `npm run prisma:seed:prod` uma vez.
+      - key: PROVISION_TENANT_NAME
+        sync: false
+      - key: PROVISION_ADMIN_NAME
+        sync: false
+      - key: PROVISION_ADMIN_EMAIL
+        sync: false
+      - key: PROVISION_ADMIN_PASSWORD
         sync: false
       - key: JWT_SECRET
         generateValue: true
