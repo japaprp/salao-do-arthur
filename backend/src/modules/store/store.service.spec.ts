@@ -55,6 +55,14 @@ describe('StoreService', () => {
     findByUserIdAndTenant: jest.fn(),
   };
 
+  const settingsService = {
+    getByTenantId: jest.fn(),
+  };
+
+  const configService = {
+    get: jest.fn(),
+  };
+
   const mercadoPagoProvider = {
     createPreference: jest.fn(),
   };
@@ -76,6 +84,8 @@ describe('StoreService', () => {
     });
     prisma.payment.update.mockResolvedValue({ id: 'payment-1' });
     prisma.cart.update.mockResolvedValue({ id: 'cart-1' });
+    settingsService.getByTenantId.mockResolvedValue({ enableCheckout: true });
+    configService.get.mockReturnValue('true');
     mercadoPagoProvider.createPreference.mockResolvedValue({
       preferenceId: 'preference-1',
       checkoutUrl: 'https://www.mercadopago.com.br/checkout/v1/redirect',
@@ -85,6 +95,27 @@ describe('StoreService', () => {
       clientsService as never,
       mercadoPagoProvider as never,
     );
+    Object.assign(service, { settingsService, configService });
+  });
+
+  it('rejects checkout when tenant settings keep online checkout disabled', async () => {
+    settingsService.getByTenantId.mockResolvedValue({ enableCheckout: false });
+
+    await expect(service.checkout(user as never, {})).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(transaction.cart.findFirst).not.toHaveBeenCalled();
+    expect(transaction.order.create).not.toHaveBeenCalled();
+    expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
+  });
+
+  it('rejects checkout when the server has not released Mercado Pago', async () => {
+    configService.get.mockReturnValue('false');
+
+    await expect(service.checkout(user as never, {})).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(transaction.cart.findFirst).not.toHaveBeenCalled();
+    expect(transaction.order.create).not.toHaveBeenCalled();
+    expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
   });
 
   it('rejects checkout when the cart is empty', async () => {
