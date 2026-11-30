@@ -39,7 +39,6 @@ import {
   useCheckinAppointment,
   useCompleteAppointment,
   useConfirmAppointment,
-  useCreateAppointment,
   useCreateTimeOff,
   useDeleteTimeOff,
   useMessageAppointmentClient,
@@ -61,8 +60,6 @@ import {
 } from '@/lib/formatters/appointments';
 import { entityGridProps, metricGridProps } from '@/lib/ui/gridPresets';
 import { Appointment, AppointmentStatus } from '@/types';
-
-type AppointmentDialogMode = 'create' | 'edit';
 
 type AppointmentDraft = {
   id?: string;
@@ -101,8 +98,7 @@ const visualScheduleBaseTimes = [
 ];
 
 const AppointmentsPage: NextPage = () => {
-  const [appointmentDialogMode, setAppointmentDialogMode] =
-    useState<AppointmentDialogMode | null>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [appointmentDraft, setAppointmentDraft] = useState<AppointmentDraft>(
     emptyAppointmentDraft,
   );
@@ -129,7 +125,6 @@ const AppointmentsPage: NextPage = () => {
   const { data: professionals } = useProfessionals();
   const { data: services } = useServices();
   const { data: timeOffs, isLoading: isLoadingTimeOffs } = useTimeOffs();
-  const createAppointment = useCreateAppointment();
   const updateAppointment = useUpdateAppointment();
   const confirmAppointment = useConfirmAppointment();
   const messageClient = useMessageAppointmentClient();
@@ -185,9 +180,7 @@ const AppointmentsPage: NextPage = () => {
     : 0;
   const errorMessage =
     error instanceof Error ? error.message : 'Não foi possível carregar os agendamentos.';
-  const isSavingAppointment = createAppointment.isLoading || updateAppointment.isLoading;
-  const appointmentDialogTitle =
-    appointmentDialogMode === 'edit' ? 'Alterar agendamento' : 'Novo agendamento';
+  const isSavingAppointment = updateAppointment.isLoading;
 
   const openCreateAppointmentDialog = (scheduledAt = '') => {
     const [datePart, timePart] = scheduledAt.split('T');
@@ -209,7 +202,7 @@ const AppointmentsPage: NextPage = () => {
       scheduledAt: formatDateTimeInputValue(appointment.scheduledAt),
       notes: appointment.notes ?? '',
     });
-    setAppointmentDialogMode('edit');
+    setIsEditDialogOpen(true);
   };
 
   const closeAppointmentDialog = () => {
@@ -217,7 +210,7 @@ const AppointmentsPage: NextPage = () => {
       return;
     }
 
-    setAppointmentDialogMode(null);
+    setIsEditDialogOpen(false);
     setAppointmentDraft(emptyAppointmentDraft);
   };
 
@@ -227,7 +220,7 @@ const AppointmentsPage: NextPage = () => {
 
   const submitAppointmentDraft = () => {
     const service = serviceList.find((item) => item.id === appointmentDraft.serviceId);
-    if (!service || !canSubmitAppointmentDraft(appointmentDraft)) {
+    if (!appointmentDraft.id || !service || !canSubmitAppointmentDraft(appointmentDraft)) {
       setAppointmentFeedback('Preencha cliente, profissional, serviço e horário válido.');
       return;
     }
@@ -244,7 +237,7 @@ const AppointmentsPage: NextPage = () => {
 
     const onSuccess = () => {
       setAppointmentFeedback(null);
-      setAppointmentDialogMode(null);
+      setIsEditDialogOpen(false);
       setAppointmentDraft(emptyAppointmentDraft);
     };
 
@@ -256,18 +249,13 @@ const AppointmentsPage: NextPage = () => {
       );
     };
 
-    if (appointmentDialogMode === 'edit' && appointmentDraft.id) {
-      updateAppointment.mutate(
-        {
-          id: appointmentDraft.id,
-          data: payload,
-        },
-        { onSuccess, onError },
-      );
-      return;
-    }
-
-    createAppointment.mutate(payload, { onSuccess, onError });
+    updateAppointment.mutate(
+      {
+        id: appointmentDraft.id,
+        data: payload,
+      },
+      { onSuccess, onError },
+    );
   };
 
   const removeVisualScheduleSlot = (slot: VisualScheduleSlot) => {
@@ -909,12 +897,12 @@ const AppointmentsPage: NextPage = () => {
             </Grid>
 
             <Dialog
-              open={appointmentDialogMode !== null}
+              open={isEditDialogOpen}
               onClose={closeAppointmentDialog}
               fullWidth
               maxWidth="sm"
             >
-              <DialogTitle>{appointmentDialogTitle}</DialogTitle>
+              <DialogTitle>Alterar agendamento</DialogTitle>
               <DialogContent dividers>
                 <Stack spacing={2.5} sx={{ pt: 1 }}>
                   {appointmentFeedback ? (
@@ -1012,11 +1000,7 @@ const AppointmentsPage: NextPage = () => {
                   onClick={submitAppointmentDraft}
                   disabled={!canSubmitAppointmentDraft(appointmentDraft) || isSavingAppointment}
                 >
-                  {isSavingAppointment
-                    ? 'Salvando...'
-                    : appointmentDialogMode === 'edit'
-                      ? 'Salvar alteração'
-                      : 'Criar agendamento'}
+                  {isSavingAppointment ? 'Salvando...' : 'Salvar alteração'}
                 </Button>
               </DialogActions>
             </Dialog>
