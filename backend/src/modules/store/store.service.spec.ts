@@ -59,8 +59,15 @@ describe('StoreService', () => {
     getByTenantId: jest.fn(),
   };
 
+  const providerConfig: Record<string, string> = {
+    MERCADO_PAGO_CHECKOUT_READY: 'true',
+    MERCADO_PAGO_ACCESS_TOKEN: 'sandbox-access-token',
+    MERCADO_PAGO_WEBHOOK_SECRET: 'sandbox-webhook-secret',
+    MERCADO_PAGO_WEBHOOK_URL: 'https://api.example.test/api/payments/webhooks/mercado-pago',
+  };
+
   const configService = {
-    get: jest.fn(),
+    get: jest.fn((key: string) => providerConfig[key]),
   };
 
   const mercadoPagoProvider = {
@@ -85,7 +92,6 @@ describe('StoreService', () => {
     prisma.payment.update.mockResolvedValue({ id: 'payment-1' });
     prisma.cart.update.mockResolvedValue({ id: 'cart-1' });
     settingsService.getByTenantId.mockResolvedValue({ enableCheckout: true });
-    configService.get.mockReturnValue('true');
     mercadoPagoProvider.createPreference.mockResolvedValue({
       preferenceId: 'preference-1',
       checkoutUrl: 'https://www.mercadopago.com.br/checkout/v1/redirect',
@@ -109,13 +115,24 @@ describe('StoreService', () => {
   });
 
   it('rejects checkout when the server has not released Mercado Pago', async () => {
-    configService.get.mockReturnValue('false');
+    providerConfig.MERCADO_PAGO_CHECKOUT_READY = 'false';
 
     await expect(service.checkout(user as never, {})).rejects.toBeInstanceOf(BadRequestException);
 
     expect(transaction.cart.findFirst).not.toHaveBeenCalled();
     expect(transaction.order.create).not.toHaveBeenCalled();
     expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
+    providerConfig.MERCADO_PAGO_CHECKOUT_READY = 'true';
+  });
+
+  it('rejects checkout when Mercado Pago credentials or webhook URL are incomplete', async () => {
+    providerConfig.MERCADO_PAGO_WEBHOOK_URL = 'http://insecure.example.test/webhook';
+
+    await expect(service.checkout(user as never, {})).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(transaction.cart.findFirst).not.toHaveBeenCalled();
+    expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
+    providerConfig.MERCADO_PAGO_WEBHOOK_URL = 'https://api.example.test/api/payments/webhooks/mercado-pago';
   });
 
   it('rejects checkout when the cart is empty', async () => {
