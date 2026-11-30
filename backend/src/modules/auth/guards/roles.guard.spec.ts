@@ -1,7 +1,7 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
-import { RolesGuard } from './roles.guard';
+import { ROLES_KEY, Roles, RolesGuard } from './roles.guard';
 import { AuthenticatedUser } from '../types/authenticated-user.type';
 
 function createContext(user?: AuthenticatedUser): ExecutionContext {
@@ -58,6 +58,25 @@ describe('RolesGuard', () => {
         }),
       ),
     ).toThrow(ForbiddenException);
+  });
+
+  it('writes role metadata on the decorated handler', () => {
+    class SampleController {
+      @Roles(UserRole.OWNER, UserRole.ADMIN)
+      handler() {
+        return true;
+      }
+    }
+
+    const decoratedHandler = Object.getOwnPropertyDescriptor(
+      SampleController.prototype,
+      'handler',
+    )?.value as object;
+
+    expect(Reflect.getMetadata(ROLES_KEY, decoratedHandler)).toEqual([
+      UserRole.OWNER,
+      UserRole.ADMIN,
+    ]);
   });
 
   it('checks role metadata on handler and controller class', () => {

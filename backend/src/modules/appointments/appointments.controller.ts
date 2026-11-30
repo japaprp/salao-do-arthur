@@ -22,12 +22,12 @@ import { UpdateAppointmentStatusDto } from './dto/update-appointment-status.dto'
 import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { Roles, STAFF_ROLES } from '../auth/guards/roles.guard';
+import { Roles, STAFF_ROLES, RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 
 @ApiTags('appointments')
 @Controller('appointments')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth('JWT-auth')
 export class AppointmentsController {
   constructor(

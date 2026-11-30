@@ -1,4 +1,10 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  SetMetadata,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
 import { Request } from 'express';
@@ -6,7 +12,7 @@ import { AuthenticatedUser } from '../types/authenticated-user.type';
 
 export const ROLES_KEY = 'roles';
 
-export const Roles = (...roles: UserRole[]) => Reflect.metadata(ROLES_KEY, roles);
+export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
 
 export const ADMIN_ROLES = [UserRole.OWNER, UserRole.ADMIN];
 

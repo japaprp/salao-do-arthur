@@ -539,6 +539,10 @@ export class AppointmentsService {
       throw new BadRequestException('Agendamento concluído não pode ser cancelado.');
     }
 
+    if (appointment.status === AppointmentStatus.CANCELLED) {
+      throw new BadRequestException('Agendamento já está cancelado.');
+    }
+
     await this.cancelAppointmentReminders(id, tenantId);
     return this.appointmentsRepository.remove(id, tenantId);
   }
@@ -548,6 +552,10 @@ export class AppointmentsService {
 
     if (appointment.status === AppointmentStatus.COMPLETED) {
       throw new BadRequestException('Agendamento concluído não pode ser cancelado.');
+    }
+
+    if (appointment.status === AppointmentStatus.CANCELLED) {
+      throw new BadRequestException('Agendamento já está cancelado.');
     }
 
     const minutesUntilAppointment = Math.floor(

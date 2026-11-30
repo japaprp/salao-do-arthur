@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
@@ -25,6 +25,7 @@ export class AuthController {
   ) {}
 
   @Post('login')
+  @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 10, ttl: 15 * 60 * 1000 } })
   @ApiOperation({ summary: 'Login de usuário' })
   @ApiResponse({ status: 200, description: 'Login realizado com sucesso' })
@@ -45,6 +46,7 @@ export class AuthController {
   }
 
   @Post('register/admin')
+  @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 2, ttl: 60 * 60 * 1000 } })
   @ApiOperation({ summary: 'Onboarding inicial do salão com conta gestora' })
   @ApiResponse({ status: 201, description: 'Conta gestora criada com sucesso' })
@@ -77,6 +79,7 @@ export class AuthController {
 
   @UseGuards(RefreshTokenGuard)
   @Post('refresh')
+  @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 20, ttl: 15 * 60 * 1000 } })
   @ApiOperation({ summary: 'Renovar access token com refresh token' })
   @ApiResponse({ status: 200, description: 'Access token renovado com sucesso' })

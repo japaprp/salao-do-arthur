@@ -7,14 +7,14 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { MANAGEMENT_ROLES, Roles, STAFF_ROLES } from '../auth/guards/roles.guard';
+import { MANAGEMENT_ROLES, Roles, STAFF_ROLES, RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { UpdateSalonSettingsDto } from './dto/update-salon-settings.dto';
 import { SettingsService } from './settings.service';
 
 @ApiTags('settings')
 @Controller('settings')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth('JWT-auth')
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}

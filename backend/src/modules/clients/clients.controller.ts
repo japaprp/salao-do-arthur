@@ -6,12 +6,12 @@ import { QuickCreateClientDto } from './dto/quick-create-client.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { Roles, STAFF_ROLES } from '../auth/guards/roles.guard';
+import { Roles, STAFF_ROLES, RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 
 @ApiTags('clients')
 @Controller('clients')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth('JWT-auth')
 export class ClientsController {
   constructor(private readonly clientsService: ClientsService) {}

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { MANAGEMENT_ROLES, Roles } from '../auth/guards/roles.guard';
+import { MANAGEMENT_ROLES, Roles, RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CreateCouponDto } from './dto/create-coupon.dto';
 import { UpdateCouponDto } from './dto/update-coupon.dto';
@@ -16,7 +16,7 @@ import { CouponsService } from './coupons.service';
 
 @ApiTags('coupons')
 @Controller('coupons')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth('JWT-auth')
 export class CouponsController {
   constructor(private readonly couponsService: CouponsService) {}

@@ -9,7 +9,7 @@ import {
 import { BannerPlacement } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { MANAGEMENT_ROLES, Roles } from '../auth/guards/roles.guard';
+import { MANAGEMENT_ROLES, Roles, RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CreateBannerDto } from './dto/create-banner.dto';
 import { UpdateBannerDto } from './dto/update-banner.dto';
@@ -17,7 +17,7 @@ import { BannersService } from './banners.service';
 
 @ApiTags('banners')
 @Controller('banners')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth('JWT-auth')
 export class BannersController {
   constructor(private readonly bannersService: BannersService) {}

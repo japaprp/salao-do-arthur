@@ -8,7 +8,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { MANAGEMENT_ROLES, Roles } from '../auth/guards/roles.guard';
+import { MANAGEMENT_ROLES, Roles, RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CreatePromotionDto } from './dto/create-promotion.dto';
 import { UpdatePromotionDto } from './dto/update-promotion.dto';
@@ -16,7 +16,7 @@ import { PromotionsService } from './promotions.service';
 
 @ApiTags('promotions')
 @Controller('promotions')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth('JWT-auth')
 export class PromotionsController {
   constructor(private readonly promotionsService: PromotionsService) {}

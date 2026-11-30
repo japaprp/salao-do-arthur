@@ -8,7 +8,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { MANAGEMENT_ROLES, Roles } from '../auth/guards/roles.guard';
+import { MANAGEMENT_ROLES, Roles, RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CreateServiceCategoryDto } from './dto/create-service-category.dto';
 import { UpdateServiceCategoryDto } from './dto/update-service-category.dto';
@@ -16,7 +16,7 @@ import { ServiceCategoriesService } from './service-categories.service';
 
 @ApiTags('service-categories')
 @Controller('service-categories')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth('JWT-auth')
 export class ServiceCategoriesController {
   constructor(private readonly serviceCategoriesService: ServiceCategoriesService) {}
