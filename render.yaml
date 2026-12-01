@@ -8,7 +8,7 @@ services:
     rootDir: backend
     autoDeployTrigger: off
     buildCommand: export DATABASE_URL="mysql://placeholder:placeholder@127.0.0.1:3306/placeholder" && npm ci --include=dev && npm run prisma:generate && npm run build
-    startCommand: npm run prisma:migrate:deploy && npm run start:prod
+    startCommand: npm run start:prod
     healthCheckPath: /api/health/ready
     envVars:
       - key: NODE_ENV
