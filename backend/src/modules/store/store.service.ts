@@ -323,6 +323,7 @@ export class StoreService {
       };
     } catch (error) {
       await this.releaseCheckoutReservation(order.id, user.tenantId);
+      await this.restoreCartAfterCheckoutFailure(cartId, user.tenantId, user.userId);
       throw error;
     }
   }
@@ -437,6 +438,40 @@ export class StoreService {
     if (missingConfig.length > 0 || !webhookUrl?.startsWith('https://')) {
       throw new BadRequestException('Checkout online indisponível: configuração do Mercado Pago incompleta.');
     }
+  }
+
+  private async restoreCartAfterCheckoutFailure(
+    cartId: string,
+    tenantId: string,
+    userId: string,
+  ): Promise<void> {
+    await this.prisma.withTenant(tenantId, async transaction => {
+      const activeCart = await transaction.cart.findFirst({
+        where: {
+          tenantId,
+          userId,
+          active: true,
+          checkedOutAt: null,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (activeCart) {
+        return;
+      }
+
+      await transaction.cart.updateMany({
+        where: {
+          id: cartId,
+          tenantId,
+          userId,
+          active: false,
+          checkedOutAt: null,
+          deletedAt: null,
+        },
+        data: { active: true },
+      });
+    });
   }
 
   private async releaseCheckoutReservation(orderId: string, tenantId: string): Promise<void> {
