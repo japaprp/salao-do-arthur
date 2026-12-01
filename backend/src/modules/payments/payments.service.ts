@@ -502,12 +502,15 @@ export class PaymentsService {
       );
     }
 
-    const expectedAmountCents = Math.round(Number(payment.amount) * 100);
+    const expectedPaymentAmountCents = Math.round(Number(payment.amount) * 100);
+    const expectedOrderAmountCents = Math.round(Number(order.totalAmount) * 100);
     const receivedAmountCents = Math.round(Number(paymentDetails.transactionAmount) * 100);
     if (
-      !Number.isFinite(expectedAmountCents)
+      !Number.isFinite(expectedPaymentAmountCents)
+      || !Number.isFinite(expectedOrderAmountCents)
       || !Number.isFinite(receivedAmountCents)
-      || expectedAmountCents !== receivedAmountCents
+      || expectedPaymentAmountCents !== expectedOrderAmountCents
+      || expectedOrderAmountCents !== receivedAmountCents
     ) {
       throw new BadRequestException(
         'Valor confirmado pelo provedor não corresponde ao pagamento registrado.',

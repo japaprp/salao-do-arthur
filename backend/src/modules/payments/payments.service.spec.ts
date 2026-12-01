@@ -810,6 +810,7 @@ function buildPaymentFixture() {
     order: {
       id: 'order-1',
       tenantId: 'tenant-1',
+      totalAmount: 100,
       status: OrderStatus.PENDING_PAYMENT as OrderStatus,
       payments: [],
       items: [
