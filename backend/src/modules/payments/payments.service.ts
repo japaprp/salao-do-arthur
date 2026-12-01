@@ -451,6 +451,10 @@ export class PaymentsService {
       return;
     }
 
+    if (paymentDetails.status === 'authorized' || paymentDetails.status === 'approved') {
+      this.assertProviderPaymentMatchesOrder(payment.order, payment, paymentDetails);
+    }
+
     if (paymentDetails.status === 'authorized') {
       await this.markPaymentAuthorized(payment.order, payment, paymentDetails);
       return;
@@ -472,7 +476,7 @@ export class PaymentsService {
     }
 
     await this.prisma.payment.update({
-      where: { id: payment.id },
+      where: { id: payment.id, tenantId: payment.tenantId },
       data: {
         status: PaymentStatus.PENDING,
         providerReference: paymentDetails.id,
@@ -480,6 +484,35 @@ export class PaymentsService {
         metadata: paymentDetails.raw as Prisma.InputJsonObject,
       },
     });
+  }
+
+  private assertProviderPaymentMatchesOrder(
+    order: OrderWithPayment,
+    payment: Payment,
+    paymentDetails: MercadoPagoPaymentDetails,
+  ): void {
+    if (paymentDetails.externalReference !== order.id) {
+      throw new BadRequestException(
+        'Referência externa do pagamento não corresponde ao pedido.',
+      );
+    }
+    if (payment.providerReference && payment.providerReference !== paymentDetails.id) {
+      throw new BadRequestException(
+        'Referência do provedor não corresponde ao pagamento registrado.',
+      );
+    }
+
+    const expectedAmountCents = Math.round(Number(payment.amount) * 100);
+    const receivedAmountCents = Math.round(Number(paymentDetails.transactionAmount) * 100);
+    if (
+      !Number.isFinite(expectedAmountCents)
+      || !Number.isFinite(receivedAmountCents)
+      || expectedAmountCents !== receivedAmountCents
+    ) {
+      throw new BadRequestException(
+        'Valor confirmado pelo provedor não corresponde ao pagamento registrado.',
+      );
+    }
   }
 
   private async markPaymentAuthorized(

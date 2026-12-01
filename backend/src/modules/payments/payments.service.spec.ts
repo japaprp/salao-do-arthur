@@ -459,6 +459,7 @@ describe('PaymentsService', () => {
       id: 'mp-payment-1',
       status: 'approved',
       externalReference: 'order-1',
+      transactionAmount: 100,
       paymentMethod: PaymentMethod.PIX,
       raw: { id: 'mp-payment-1', status: 'approved' },
     });
@@ -560,6 +561,26 @@ describe('PaymentsService', () => {
     expect(result.status).toBe(OrderStatus.PAID);
   });
 
+  it('rejects provider-approved payments whose amount differs from the stored payment', async () => {
+    prisma.payment.findFirst.mockResolvedValue(buildPaymentFixture());
+
+    await expect(service.applyProviderPaymentStatus({
+      id: 'mp-payment-1',
+      status: 'approved',
+      externalReference: 'order-1',
+      transactionAmount: 99,
+      paymentMethod: PaymentMethod.PIX,
+      raw: { id: 'mp-payment-1', status: 'approved', transaction_amount: 99 },
+    })).rejects.toThrow(
+      'Valor confirmado pelo provedor não corresponde ao pagamento registrado.',
+    );
+
+    expect(transaction.order.updateMany).not.toHaveBeenCalled();
+    expect(transaction.payment.updateMany).not.toHaveBeenCalled();
+    expect(transaction.inventory.updateMany).not.toHaveBeenCalled();
+    expect(loyaltyService.awardPaidOrder).not.toHaveBeenCalled();
+  });
+
   it('keeps an authorized payment pending capture without fulfilling the order', async () => {
     prisma.payment.findFirst.mockResolvedValue(buildPaymentFixture());
     const raw = { id: 'mp-payment-1', status: 'authorized', status_detail: 'pending_capture' };
@@ -569,6 +590,7 @@ describe('PaymentsService', () => {
       status: 'authorized',
       statusDetail: 'pending_capture',
       externalReference: 'order-1',
+      transactionAmount: 100,
       paymentMethod: PaymentMethod.PIX,
       raw,
     });
@@ -600,6 +622,7 @@ describe('PaymentsService', () => {
       id: 'mp-payment-1',
       status: 'authorized',
       externalReference: 'order-1',
+      transactionAmount: 100,
       paymentMethod: PaymentMethod.PIX,
       raw: { id: 'mp-payment-1', status: 'authorized' },
     });
