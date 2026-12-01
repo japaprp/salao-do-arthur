@@ -64,7 +64,7 @@ describe('AuthController refresh token transport', () => {
     };
     const controller = new AuthController(authService as never, configService as never);
 
-    const result = await controller.login({} as never, response as never);
+    const result = await controller.login({}, response as never);
 
     expect(result).toEqual({
       accessToken: 'short-lived-access-token',
@@ -106,7 +106,7 @@ describe('AuthController refresh token transport', () => {
           headers: { origin: 'https://barbearia.example.test' },
           cookies: { [REFRESH_TOKEN_COOKIE_NAME]: 'current-refresh-token' },
         } as never,
-        {} as never,
+        {},
         response as never,
       );
 
@@ -141,7 +141,7 @@ describe('AuthController refresh token transport', () => {
           headers: { origin: 'https://attacker.example.test' },
           cookies: { [REFRESH_TOKEN_COOKIE_NAME]: 'stolen-token' },
         } as never,
-        {} as never,
+        {},
         { cookie: jest.fn() } as never,
       )).rejects.toBeInstanceOf(ForbiddenException);
 
