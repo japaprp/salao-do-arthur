@@ -28,7 +28,7 @@ const TENANT_CREATE_OPERATIONS = new Set([
 ]);
 
 const TENANT_UPDATE_OPERATIONS = new Set([
-  'update', 'updateMany', 'updateManyAndReturn', 'upsert',
+  'update', 'updateMany', 'updateManyAndReturn',
 ]);
 
 // JSON columns are application payloads, not Prisma relation inputs.
@@ -38,6 +38,36 @@ const TENANT_JSON_FIELDS = new Set([
   'metadata', 'payload', 'preferences', 'reminderLeadHours', 'triggers', 'variables',
 ]);
 
+function assertTenantDataConsistency(data: unknown, tenantId: string): void {
+  if (Array.isArray(data)) {
+    data.forEach(item => assertTenantDataConsistency(item, tenantId));
+    return;
+  }
+  if (!data || typeof data !== 'object') {
+    return;
+  }
+
+  // Preserve Date, Prisma.Decimal, Buffer and other value objects.
+  const prototype: unknown = Object.getPrototypeOf(data);
+  if (prototype !== Object.prototype && prototype !== null) {
+    return;
+  }
+
+  const record = data as Record<string, unknown>;
+  if (record.tenantId !== undefined && record.tenantId !== tenantId) {
+    throw new Error('Tenant context mismatch in write operation.');
+  }
+
+  // Validate nested relation payloads without rewriting their envelopes,
+  // scalar update operators (increment/decrement), or user-controlled JSON.
+  for (const [field, value] of Object.entries(record)) {
+    if (TENANT_JSON_FIELDS.has(field)) {
+      continue;
+    }
+    assertTenantDataConsistency(value, tenantId);
+  }
+}
+
 function scopeTenantData(data: unknown, tenantId: string): unknown {
   if (Array.isArray(data)) {
     return data.map(item => scopeTenantData(item, tenantId));
@@ -46,26 +76,17 @@ function scopeTenantData(data: unknown, tenantId: string): unknown {
     return data;
   }
 
-  // Preserve Date, Prisma.Decimal, Buffer and other value objects.
-  // Only plain records represent nested Prisma input/relation objects.
   const prototype: unknown = Object.getPrototypeOf(data);
   if (prototype !== Object.prototype && prototype !== null) {
     return data;
   }
 
   const record = data as Record<string, unknown>;
-  if (record.tenantId !== undefined && record.tenantId !== tenantId) {
-    throw new Error('Tenant context mismatch in write operation.');
-  }
+  assertTenantDataConsistency(record, tenantId);
 
-  const scopedRecord: Record<string, unknown> = { ...record, tenantId };
-  for (const [field, value] of Object.entries(record)) {
-    if (TENANT_JSON_FIELDS.has(field) || !value || typeof value !== 'object') {
-      continue;
-    }
-    scopedRecord[field] = scopeTenantData(value, tenantId);
-  }
-  return scopedRecord;
+  // Inject only into the model's own data record. Nested relation records
+  // must declare their own tenantId explicitly; never mutate Prisma operators.
+  return { ...record, tenantId };
 }
 
 @Injectable()
@@ -114,13 +135,14 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
               if (scopedArgs.data !== undefined) {
                 scopedArgs.data = scopeTenantData(scopedArgs.data, tenantId);
               }
-              if (queryOperation === 'upsert') {
-                if (scopedArgs.create !== undefined) {
-                  scopedArgs.create = scopeTenantData(scopedArgs.create, tenantId);
-                }
-                if (scopedArgs.update !== undefined) {
-                  scopedArgs.update = scopeTenantData(scopedArgs.update, tenantId);
-                }
+            }
+
+            if (queryOperation === 'upsert') {
+              if (scopedArgs.create !== undefined) {
+                scopedArgs.create = scopeTenantData(scopedArgs.create, tenantId);
+              }
+              if (scopedArgs.update !== undefined) {
+                scopedArgs.update = scopeTenantData(scopedArgs.update, tenantId);
               }
             }
 

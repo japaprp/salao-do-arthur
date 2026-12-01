@@ -12,24 +12,29 @@ type QueryHook = (input: {
 function createServiceHarness() {
   const service = Object.create(PrismaService.prototype) as PrismaService;
   let hook: QueryHook;
+  const runQuery = (model: string, operation: string) =>
+    jest.fn((args: QueryArgs) =>
+      hook({
+        model,
+        operation,
+        args,
+        query: async scopedArgs => scopedArgs,
+      }),
+    );
+
   const fakeTransaction = {
     user: {
-      findMany: jest.fn((args: QueryArgs) =>
-        hook({
-          model: 'User',
-          operation: 'findMany',
-          args,
-          query: async scopedArgs => scopedArgs,
-        }),
-      ),
-      create: jest.fn((args: QueryArgs) =>
-        hook({
-          model: 'User',
-          operation: 'create',
-          args,
-          query: async scopedArgs => scopedArgs,
-        }),
-      ),
+      findMany: runQuery('User', 'findMany'),
+      create: runQuery('User', 'create'),
+    },
+    order: {
+      create: runQuery('Order', 'create'),
+    },
+    inventory: {
+      updateMany: runQuery('Inventory', 'updateMany'),
+    },
+    loyaltyWallet: {
+      upsert: runQuery('LoyaltyWallet', 'upsert'),
     },
   };
   const extendedClient = {
@@ -85,6 +90,81 @@ describe('PrismaService.withTenant', () => {
       data: { email: 'client@example.test', name: 'Cliente', passwordHash: 'hash', role: UserRole.CLIENT, preferences: { tenantId: 'json-value', theme: 'dark' }, createdAt: new Date('2026-11-27T12:00:00.000Z'), tenantId: 'tenant-1' },
     });
     expect(fakeTransaction.user.create).toHaveBeenCalled();
+  });
+
+  it('preserves nested relation envelopes and validates explicit child tenant IDs', async () => {
+    const { service, fakeTransaction } = createServiceHarness();
+    const data = {
+      number: 'ORDER-1',
+      items: {
+        create: [{ tenantId: 'tenant-1', productName: 'Produto', quantity: 1 }],
+      },
+      payments: {
+        create: { tenantId: 'tenant-1', amount: 100 },
+      },
+    };
+
+    const result = await service.withTenant('tenant-1', client =>
+      client.order.create({ data } as never) as unknown as Promise<unknown>,
+    );
+
+    expect(result).toEqual({
+      data: { ...data, tenantId: 'tenant-1' },
+    });
+    expect(fakeTransaction.order.create).toHaveBeenCalled();
+  });
+
+  it('preserves Prisma atomic increment and decrement operators in updateMany', async () => {
+    const { service, fakeTransaction } = createServiceHarness();
+    const data = {
+      reservedQty: { decrement: 2 },
+      availableQty: { increment: 2 },
+    };
+
+    const result = await service.withTenant('tenant-1', client =>
+      client.inventory.updateMany({
+        where: { productId: 'product-1', reservedQty: { gte: 2 } },
+        data,
+      } as never) as unknown as Promise<unknown>,
+    );
+
+    expect(result).toEqual({
+      where: { productId: 'product-1', reservedQty: { gte: 2 }, tenantId: 'tenant-1' },
+      data: { ...data, tenantId: 'tenant-1' },
+    });
+    expect(fakeTransaction.inventory.updateMany).toHaveBeenCalled();
+  });
+
+  it('scopes both upsert write branches without modifying scalar operators', async () => {
+    const { service, fakeTransaction } = createServiceHarness();
+    const result = await service.withTenant('tenant-1', client =>
+      client.loyaltyWallet.upsert({
+        where: { tenantId: 'tenant-1', clientId: 'client-1' },
+        create: { tenantId: 'tenant-1', clientId: 'client-1' },
+        update: { pointsBalance: { increment: 10 } },
+      } as never) as unknown as Promise<unknown>,
+    );
+
+    expect(result).toEqual({
+      where: { tenantId: 'tenant-1', clientId: 'client-1' },
+      create: { tenantId: 'tenant-1', clientId: 'client-1' },
+      update: { pointsBalance: { increment: 10 }, tenantId: 'tenant-1' },
+    });
+    expect(fakeTransaction.loyaltyWallet.upsert).toHaveBeenCalled();
+  });
+
+  it('rejects a nested write that explicitly targets another tenant', async () => {
+    const { service, fakeTransaction } = createServiceHarness();
+
+    await expect(service.withTenant('tenant-1', client =>
+      client.order.create({
+        data: {
+          items: { create: [{ tenantId: 'tenant-2', productName: 'Produto' }] },
+        },
+      } as never) as unknown as Promise<unknown>,
+    )).rejects.toThrow('Tenant context mismatch in write operation.');
+
+    expect(fakeTransaction.order.create).not.toHaveBeenCalled();
   });
 
   it('rejects transactions without a tenant context', async () => {
