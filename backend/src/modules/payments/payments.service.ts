@@ -261,6 +261,11 @@ export class PaymentsService {
             'Chave de idempotência já utilizada com dados diferentes ou sem assinatura de requisição verificável.',
           );
         }
+        if (['rejected', 'failed'].includes(existingRefund.status.toLowerCase())) {
+          throw new BadRequestException(
+            'O estorno anterior foi recusado. Revise o motivo e utilize uma nova chave de idempotência para uma nova tentativa.',
+          );
+        }
         if (existingRefund.status !== 'reserved') {
           return { completed: true as const };
         }
