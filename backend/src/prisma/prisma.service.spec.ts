@@ -12,13 +12,14 @@ type QueryHook = (input: {
 function createServiceHarness() {
   const service = Object.create(PrismaService.prototype) as PrismaService;
   let hook: QueryHook;
+  const query = jest.fn(async (scopedArgs: QueryArgs) => scopedArgs);
   const runQuery = (model: string, operation: string) =>
     jest.fn((args: QueryArgs) =>
       hook({
         model,
         operation,
         args,
-        query: async scopedArgs => scopedArgs,
+        query,
       }),
     );
 
@@ -154,7 +155,7 @@ describe('PrismaService.withTenant', () => {
   });
 
   it('rejects a nested write that explicitly targets another tenant', async () => {
-    const { service, fakeTransaction } = createServiceHarness();
+    const { service, query } = createServiceHarness();
 
     await expect(service.withTenant('tenant-1', client =>
       client.order.create({
@@ -164,7 +165,7 @@ describe('PrismaService.withTenant', () => {
       } as never) as unknown as Promise<unknown>,
     )).rejects.toThrow('Tenant context mismatch in write operation.');
 
-    expect(fakeTransaction.order.create).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('rejects transactions without a tenant context', async () => {
