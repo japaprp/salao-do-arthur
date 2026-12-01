@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { REFRESH_TOKEN_COOKIE_NAME } from './auth.constants';
 
@@ -76,7 +77,81 @@ describe('AuthController refresh token transport', () => {
     expect(response.cookie).toHaveBeenCalledWith(
       REFRESH_TOKEN_COOKIE_NAME,
       'long-lived-refresh-token',
-      expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'lax' }),
+      expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'none' }),
     );
+  });
+
+  it('accepts refresh only from a configured production origin and rotates the HttpOnly cookie', async () => {
+    const previousOrigins = process.env.CORS_ORIGINS;
+    process.env.CORS_ORIGINS = 'https://barbearia.example.test';
+    const authService = {
+      refresh: jest.fn().mockResolvedValue({
+        accessToken: 'new-access-token',
+        refreshToken: 'new-refresh-token',
+        tokenType: 'Bearer',
+        expiresIn: '15m',
+        refreshExpiresIn: '7d',
+      }),
+      getRefreshTokenMaxAgeMs: jest.fn().mockReturnValue(7 * 24 * 60 * 60 * 1000),
+    };
+    const response = { cookie: jest.fn() };
+    const controller = new AuthController(
+      authService as never,
+      { get: jest.fn().mockReturnValue('production') } as never,
+    );
+
+    try {
+      const result = await controller.refresh(
+        {
+          headers: { origin: 'https://barbearia.example.test' },
+          cookies: { [REFRESH_TOKEN_COOKIE_NAME]: 'current-refresh-token' },
+        } as never,
+        {} as never,
+        response as never,
+      );
+
+      expect(authService.refresh).toHaveBeenCalledWith({ refreshToken: 'current-refresh-token' });
+      expect(response.cookie).toHaveBeenCalledWith(
+        REFRESH_TOKEN_COOKIE_NAME,
+        'new-refresh-token',
+        expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'none' }),
+      );
+      expect(result).not.toHaveProperty('refreshToken');
+    } finally {
+      if (previousOrigins === undefined) {
+        delete process.env.CORS_ORIGINS;
+      } else {
+        process.env.CORS_ORIGINS = previousOrigins;
+      }
+    }
+  });
+
+  it('rejects production refresh requests from an untrusted origin before rotating tokens', async () => {
+    const previousOrigins = process.env.CORS_ORIGINS;
+    process.env.CORS_ORIGINS = 'https://barbearia.example.test';
+    const authService = { refresh: jest.fn() };
+    const controller = new AuthController(
+      authService as never,
+      { get: jest.fn().mockReturnValue('production') } as never,
+    );
+
+    try {
+      await expect(controller.refresh(
+        {
+          headers: { origin: 'https://attacker.example.test' },
+          cookies: { [REFRESH_TOKEN_COOKIE_NAME]: 'stolen-token' },
+        } as never,
+        {} as never,
+        { cookie: jest.fn() } as never,
+      )).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(authService.refresh).not.toHaveBeenCalled();
+    } finally {
+      if (previousOrigins === undefined) {
+        delete process.env.CORS_ORIGINS;
+      } else {
+        process.env.CORS_ORIGINS = previousOrigins;
+      }
+    }
   });
 });
