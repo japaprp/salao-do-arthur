@@ -229,12 +229,12 @@ export class StoreService {
           id: string;
           availableQty: number;
           reservedQty: number;
-        }[]>\`
+        }[]>`
           SELECT id, availableQty, reservedQty
           FROM Inventory
           WHERE productId = ${item.productId} AND tenantId = ${user.tenantId}
           FOR UPDATE
-        \`;
+        `;
         const lockedInventory = inventoryRows[0];
         if (!lockedInventory || lockedInventory.availableQty < item.quantity) {
           throw new BadRequestException(`Estoque insuficiente para ${item.product.name}.`);
@@ -475,12 +475,12 @@ export class StoreService {
           id: string;
           availableQty: number;
           reservedQty: number;
-        }[]>\`
+        }[]>`
           SELECT id, availableQty, reservedQty
           FROM Inventory
           WHERE productId = ${productId} AND tenantId = ${tenantId}
           FOR UPDATE
-        \`;
+        `;
         const lockedInventory = inventoryRows[0];
         if (!lockedInventory || lockedInventory.reservedQty < item.quantity) {
           throw new Error('RESERVED_STOCK_INCONSISTENT');
