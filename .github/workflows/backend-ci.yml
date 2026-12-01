@@ -113,6 +113,9 @@ jobs:
       - name: Apply Prisma migrations
         run: npm run prisma:migrate:deploy
 
+      - name: Preflight financial unique constraints
+        run: npm run preflight:financial-appointment-duplicates
+
       - name: Seed CI database
         run: npm run prisma:seed
 
