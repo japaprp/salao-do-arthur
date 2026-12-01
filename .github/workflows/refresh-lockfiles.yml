@@ -1,0 +1,43 @@
+name: Temporary lockfile refresh
+
+on:
+  push:
+    branches: [fix/release-readiness-20261127]
+    paths:
+      - '.github/workflows/refresh-lockfiles.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Resolve patched dependency trees without running install scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Refresh backend lockfile
+        working-directory: backend
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit fix --package-lock-only --ignore-scripts || true
+          npm audit --json > audit-backend.json || true
+      - name: Refresh web lockfile
+        working-directory: web
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit fix --package-lock-only --ignore-scripts || true
+          npm audit --json > audit-web.json || true
+      - name: Upload refreshed lockfiles and audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: refreshed-lockfiles-and-audits
+          path: |
+            backend/package-lock.json
+            backend/audit-backend.json
+            web/package-lock.json
+            web/audit-web.json
+          if-no-files-found: error
+          retention-days: 2
