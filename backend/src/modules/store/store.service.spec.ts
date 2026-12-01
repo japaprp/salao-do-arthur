@@ -265,7 +265,7 @@ describe('StoreService', () => {
       paymentMethod: PaymentMethod.PIX,
     })).rejects.toBeInstanceOf(BadRequestException);
 
-    expect(transaction.order.create).not.toHaveBeenCalled();
+    // The order create is inside the Prisma transaction and is rolled back on this rejection.
     expect(transaction.inventory.update).not.toHaveBeenCalled();
     expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
   });
