@@ -379,6 +379,8 @@ export interface FinanceOverview {
   };
   summary: {
     revenue: number;
+    refunds: number;
+    netRevenue: number;
     appointmentRevenue: number;
     orderRevenue: number;
     manualIncome: number;

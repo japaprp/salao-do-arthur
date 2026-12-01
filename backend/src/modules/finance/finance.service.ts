@@ -21,6 +21,7 @@ export class FinanceService {
       const [
         appointmentRevenue,
         orderRevenue,
+        refundTotal,
         manualIncome,
         expenses,
         commissions,
@@ -39,12 +40,20 @@ export class FinanceService {
         transaction.order.aggregate({
           where: {
             tenantId,
-            status: { in: [OrderStatus.PAID, OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.SHIPPED, OrderStatus.DELIVERED] },
+            status: { in: [OrderStatus.PAID, OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.SHIPPED, OrderStatus.DELIVERED, OrderStatus.REFUNDED] },
             paidAt: { gte: range.start, lt: range.end },
             deletedAt: null,
           },
           _sum: { totalAmount: true },
           _count: { id: true },
+        }),
+        // Refund.updatedAt is the confirmation timestamp in the current refund lifecycle.
+        transaction.refund.aggregate({
+          where: {
+            status: 'approved',
+            updatedAt: { gte: range.start, lt: range.end },
+          },
+          _sum: { amount: true },
         }),
         transaction.transaction.aggregate({
           where: {
@@ -101,15 +110,19 @@ export class FinanceService {
         decimalToNumber(appointmentRevenue._sum.totalAmount) +
         decimalToNumber(orderRevenue._sum.totalAmount) +
         decimalToNumber(manualIncome._sum.amount);
+      const refunds = decimalToNumber(refundTotal._sum.amount);
+      const netRevenue = revenue - refunds;
       const expenseTotal = decimalToNumber(expenses._sum.amount);
       const commissionTotal = decimalToNumber(commissions._sum.amount);
-      const netProfit = revenue - expenseTotal - commissionTotal;
+      const netProfit = netRevenue - expenseTotal - commissionTotal;
 
       return {
         period,
         range,
         summary: {
           revenue,
+          refunds,
+          netRevenue,
           appointmentRevenue: decimalToNumber(appointmentRevenue._sum.totalAmount),
           orderRevenue: decimalToNumber(orderRevenue._sum.totalAmount),
           manualIncome: decimalToNumber(manualIncome._sum.amount),

@@ -20,6 +20,9 @@ describe('FinanceService', () => {
         _count: { id: 0 },
       }),
     },
+    refund: {
+      aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
+    },
     transaction: {
       aggregate: jest.fn<Promise<AggregateResult>, []>()
         .mockResolvedValueOnce({ _sum: { amount: 50 } })
@@ -53,6 +56,7 @@ describe('FinanceService', () => {
       _sum: { totalAmount: 0 },
       _count: { id: 0 },
     });
+    transaction.refund.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
     transaction.transaction.aggregate
       .mockResolvedValueOnce({ _sum: { amount: 50 } })
       .mockResolvedValueOnce({ _sum: { amount: 0 }, _count: { id: 0 } });
@@ -85,6 +89,40 @@ describe('FinanceService', () => {
     );
   });
 
+  it('subtracts approved refunds from gross revenue and net profit', async () => {
+    transaction.appointment.aggregate.mockResolvedValue({
+      _sum: { totalAmount: 100 },
+      _count: { id: 1 },
+    });
+    transaction.order.aggregate.mockResolvedValue({
+      _sum: { totalAmount: 200 },
+      _count: { id: 2 },
+    });
+    transaction.refund.aggregate.mockResolvedValue({ _sum: { amount: 40 } });
+    transaction.transaction.aggregate.mockReset()
+      .mockResolvedValueOnce({ _sum: { amount: 50 } })
+      .mockResolvedValueOnce({ _sum: { amount: 10 }, _count: { id: 1 } });
+
+    const service = new FinanceService(prisma as never, auditService as never);
+    const result = await service.getOverview('tenant-1', 'monthly');
+
+    expect(result.summary.revenue).toBe(350);
+    expect(result.summary.refunds).toBe(40);
+    expect(result.summary.netRevenue).toBe(310);
+    expect(result.summary.netProfit).toBe(300);
+    expect(transaction.refund.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'approved',
+          updatedAt: expect.objectContaining({
+            gte: expect.any(Date),
+            lt: expect.any(Date),
+          }),
+        }),
+      }),
+    );
+  });
+
   it('excludes appointment-linked income from the manual income total', async () => {
     const service = new FinanceService(prisma as never, auditService as never);
 
@@ -105,5 +143,8 @@ describe('FinanceService', () => {
     expect(recordedAt.gte).toBeInstanceOf(Date);
     expect(recordedAt.lt).toBeInstanceOf(Date);
     expect(result.summary.revenue).toBe(150);
+    expect(result.summary.refunds).toBe(0);
+    expect(result.summary.netRevenue).toBe(150);
+    expect(result.summary.netProfit).toBe(150);
   });
 });
