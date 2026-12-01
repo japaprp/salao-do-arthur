@@ -171,27 +171,29 @@ describe('StoreService', () => {
   });
 
   it('cancels the pending order and releases the reservation when Mercado Pago preference creation fails', async () => {
-    transaction.cart.findFirst.mockResolvedValue({
-      id: 'cart-1',
-      items: [
-        {
-          id: 'item-1',
-          productId: 'product-1',
-          quantity: 1,
-          unitPrice: 50,
-          discountAmount: 0,
-          totalAmount: 50,
-          product: {
-            id: 'product-1',
-            name: 'Pomada modeladora',
-            sku: 'POM-001',
-            price: 50,
-            trackInventory: false,
-            inventory: null,
+    transaction.cart.findFirst
+      .mockResolvedValueOnce({
+        id: 'cart-1',
+        items: [
+          {
+            id: 'item-1',
+            productId: 'product-1',
+            quantity: 1,
+            unitPrice: 50,
+            discountAmount: 0,
+            totalAmount: 50,
+            product: {
+              id: 'product-1',
+              name: 'Pomada modeladora',
+              sku: 'POM-001',
+              price: 50,
+              trackInventory: false,
+              inventory: null,
+            },
           },
-        },
-      ],
-    });
+        ],
+      })
+      .mockResolvedValueOnce(null);
     transaction.order.create.mockResolvedValue({
       id: 'order-1',
       number: 'LOJA-TESTE',
@@ -214,6 +216,17 @@ describe('StoreService', () => {
       where: expect.objectContaining({ id: 'order-1', status: 'PENDING_PAYMENT' }),
     }));
     expect(transaction.payment.updateMany).toHaveBeenCalled();
+    expect(transaction.cart.updateMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        id: 'cart-1',
+        tenantId: 'tenant-1',
+        userId: 'user-1',
+        active: false,
+        checkedOutAt: null,
+        deletedAt: null,
+      },
+      data: { active: true },
+    });
     expect(prisma.cart.update).not.toHaveBeenCalled();
   });
 
