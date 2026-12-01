@@ -159,7 +159,7 @@ export class AuthController {
     response.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
       httpOnly: true,
       secure: this.configService.get<string>('NODE_ENV') === 'production',
-      sameSite: 'lax',
+      sameSite: this.configService.get<string>('NODE_ENV') === 'production' ? 'none' : 'lax',
       path: REFRESH_TOKEN_COOKIE_PATH,
     });
   }
