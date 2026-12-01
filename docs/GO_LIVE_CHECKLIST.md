@@ -44,3 +44,26 @@ Este checklist é interno. Não marcar PASS sem evidência reproduzível. Os est
 4. Checkout desligado por padrão; ativação também exige liberação técnica explícita (`MERCADO_PAGO_CHECKOUT_READY=true`) após sandbox, webhooks e conciliação aprovados.
 5. Manual validado com Arthur em sessão assistida; ele deve conseguir operar os fluxos sem terminal ou acesso técnico.
 6. Publicação somente após autorização específica para go-live.
+
+
+## Atualização de hardening — 2026-11-30 (PR #2)
+
+### Validações concluídas na branch
+- Backend: Prisma Client generation, type-check, lint, build e 97 testes unitários aprovados.
+- Web: type-check, lint, testes e build aprovados.
+- Mobile: análise e testes aprovados.
+- Security gate: zero vulnerabilidades altas/críticas em backend e web.
+- Checkout: bloqueio fail-closed por configuração do tenant, flag técnica, credenciais e webhook HTTPS; claim atômico do carrinho; estoque revalidado com SELECT ... FOR UPDATE; reserva e cancelamento idempotentes; restauração do carrinho após falha do provedor quando não existe carrinho substituto.
+- Estornos: chave explícita vinculada à requisição, fingerprint do payload, rejeição de reutilização da chave com payload diferente e tratamento explícito de estorno rejeitado; reposição de estoque com lock de linha.
+- Sessão web: cookie de refresh SameSite=None; Secure em produção e validação estrita do header Origin contra CORS_ORIGINS.
+
+### Bloqueios que permanecem
+- A branch continua em rascunho e não foi integrada.
+- O serviço Render ativo continua apontando para main; auto-deploy está habilitado e a configuração ativa de inicialização ainda executa prisma migrate deploy. O render.yaml da PR desliga auto-deploy, remove o seed inicial e não executa migrações no startup, mas essa configuração ainda não foi aplicada ao serviço.
+- O destino efetivo de DATABASE_URL no Render não pôde ser identificado. Não executar migrações até confirmar hostname e database/schema, realizar backup verificável e ensaiar a cadeia no destino correto.
+- Compatibilidade real das migrações com o cluster TiDB e restauração de backup ainda não foram testadas.
+- Mercado Pago sandbox/live não foi homologado. O checkout permanece desativado por padrão e bloqueado pela flag técnica.
+- SameSite=None não elimina restrições de cookies de terceiros em todos os navegadores; domínio próprio com frontend e API no mesmo site continua sendo a solução preferencial.
+
+Nenhum merge, deploy, migração em banco real, alteração de segredo ou mudança de permissões foi executado.
+
