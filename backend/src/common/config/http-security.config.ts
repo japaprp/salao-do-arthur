@@ -10,6 +10,14 @@ function getAllowedOrigins(): string[] {
     .filter(Boolean);
 }
 
+export function isAllowedBrowserOrigin(
+  origin: string,
+  isProduction = process.env.NODE_ENV === 'production',
+): boolean {
+  const allowedOrigins = new Set(getAllowedOrigins());
+  return allowedOrigins.has(origin) || (!isProduction && localhostPattern.test(origin));
+}
+
 export function buildCorsOptions(isProduction = process.env.NODE_ENV === 'production'): CorsOptions {
   const allowedOrigins = new Set(getAllowedOrigins());
 
@@ -20,7 +28,7 @@ export function buildCorsOptions(isProduction = process.env.NODE_ENV === 'produc
         return;
       }
 
-      if (allowedOrigins.has(origin) || (!isProduction && localhostPattern.test(origin))) {
+      if (isAllowedBrowserOrigin(origin, isProduction)) {
         callback(null, true);
         return;
       }
