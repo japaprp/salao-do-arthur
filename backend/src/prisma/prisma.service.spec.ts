@@ -125,7 +125,7 @@ describe('PrismaService.withTenant', () => {
       client.inventory.updateMany({
         where: { productId: 'product-1', reservedQty: { gte: 2 } },
         data,
-      } as never) as unknown as Promise<unknown>,
+      }) as unknown as Promise<unknown>,
     );
 
     expect(result).toEqual({
@@ -142,7 +142,7 @@ describe('PrismaService.withTenant', () => {
         where: { tenantId: 'tenant-1', clientId: 'client-1' },
         create: { tenantId: 'tenant-1', clientId: 'client-1' },
         update: { pointsBalance: { increment: 10 } },
-      } as never) as unknown as Promise<unknown>,
+      }) as unknown as Promise<unknown>,
     );
 
     expect(result).toEqual({
