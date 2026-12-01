@@ -12,6 +12,10 @@ on:
       - 'backend/package.json'
       - 'web/package.json'
 
+concurrency:
+  group: lockfile-refresh-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
