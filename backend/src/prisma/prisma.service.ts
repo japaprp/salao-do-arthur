@@ -124,7 +124,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
               }
             }
 
-            return query(scopedArgs as typeof args);
+            return query(scopedArgs);
           },
         },
       },
