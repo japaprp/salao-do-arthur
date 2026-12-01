@@ -113,3 +113,11 @@ A PR altera o refresh cookie para SameSite=None; Secure em produção e valida O
 
 O checkout está protegido por dois controles independentes: configuração do estabelecimento e flag técnica no servidor, além da validação de credenciais e URL HTTPS do webhook. A configuração inicial permanece desabilitada.
 
+
+### Gate adicional do deploy de backend
+
+O workflow de produção agora exige confirmação explícita de migração e restauração testada. Antes de instalar dependências ou criar a nova release, o script exige um arquivo de backup em shared/backups, seu checksum SHA-256 válido e um destino no formato host[:porta]/database. O destino informado é comparado ao host e database extraídos do DATABASE_URL real, sem imprimir usuário, senha ou parâmetros.
+
+Antes de prisma migrate deploy, o script executa o preflight financeiro somente de leitura. Se houver duplicatas que impeçam os índices únicos de Transaction ou Commission, a migração é interrompida. Deploy e rollback compartilham o mesmo grupo de concorrência para impedir operações simultâneas.
+
+Esse gate não substitui a revisão humana do backup nem prova, sozinho, que a restauração foi bem-sucedida; a confirmação backup_restore_verified só deve ser marcada após o teste real de restauração.
