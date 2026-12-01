@@ -771,22 +771,25 @@ export class PaymentsService {
           }
 
           const productId = item.productId ?? item.product.id;
-          const inventoryUpdate = await transaction.inventory.updateMany({
-            where: { productId, tenantId: order.tenantId },
-            data: { availableQty: { increment: item.quantity } },
-          });
-          if (inventoryUpdate.count === 0) {
+          const inventoryRows = await transaction.$queryRaw<{
+            id: string;
+            availableQty: number;
+          }[]>`
+            SELECT id, availableQty
+            FROM Inventory
+            WHERE productId = ${productId} AND tenantId = ${order.tenantId}
+            FOR UPDATE
+          `;
+          const lockedInventory = inventoryRows[0];
+          if (!lockedInventory) {
             throw new Error('INVENTORY_NOT_FOUND');
           }
-          const inventoryAfter = await transaction.inventory.findUnique({
-            where: { productId },
-            select: { id: true, availableQty: true },
+          const previousQty = lockedInventory.availableQty;
+          const newQty = previousQty + item.quantity;
+          await transaction.inventory.update({
+            where: { id: lockedInventory.id },
+            data: { availableQty: newQty },
           });
-          if (!inventoryAfter) {
-            throw new Error('INVENTORY_NOT_FOUND');
-          }
-          const newQty = inventoryAfter.availableQty;
-          const previousQty = newQty - item.quantity;
           await transaction.stockMovement.create({
             data: {
               tenantId: order.tenantId,
