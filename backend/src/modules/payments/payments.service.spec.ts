@@ -381,7 +381,7 @@ describe('PaymentsService', () => {
       where: {
         id: 'order-1',
         tenantId: 'tenant-1',
-        status: OrderStatus.PENDING_PAYMENT as OrderStatus,
+        status: OrderStatus.PENDING_PAYMENT,
       },
       data: { status: OrderStatus.PAID, paidAt: expect.any(Date) },
     });
