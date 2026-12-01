@@ -225,14 +225,28 @@ export class StoreService {
           continue;
         }
 
-        const previousQty = item.product.inventory.availableQty;
+        const inventoryRows = await transaction.$queryRaw<{
+          id: string;
+          availableQty: number;
+          reservedQty: number;
+        }[]>\`
+          SELECT id, availableQty, reservedQty
+          FROM Inventory
+          WHERE productId = ${item.productId} AND tenantId = ${user.tenantId}
+          FOR UPDATE
+        \`;
+        const lockedInventory = inventoryRows[0];
+        if (!lockedInventory || lockedInventory.availableQty < item.quantity) {
+          throw new BadRequestException(`Estoque insuficiente para ${item.product.name}.`);
+        }
+
+        const previousQty = lockedInventory.availableQty;
         const newQty = previousQty - item.quantity;
-        const previousReservedQty = item.product.inventory.reservedQty;
         await transaction.inventory.update({
-          where: { productId: item.productId },
+          where: { id: lockedInventory.id },
           data: {
             availableQty: newQty,
-            reservedQty: previousReservedQty + item.quantity,
+            reservedQty: lockedInventory.reservedQty + item.quantity,
           },
         });
         await transaction.stockMovement.create({
@@ -428,12 +442,23 @@ export class StoreService {
         return;
       }
 
-      await transaction.order.update({
-        where: { id: order.id },
+      const cancellation = await transaction.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId,
+          status: OrderStatus.PENDING_PAYMENT,
+        },
         data: { status: OrderStatus.CANCELLED, cancelledAt: new Date() },
       });
+      if (cancellation.count === 0) {
+        return;
+      }
       await transaction.payment.updateMany({
-        where: { orderId: order.id, tenantId },
+        where: {
+          orderId: order.id,
+          tenantId,
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.AUTHORIZED] },
+        },
         data: {
           status: PaymentStatus.CANCELLED,
           failureReason: 'Falha ao criar preferência Mercado Pago.',
@@ -445,13 +470,28 @@ export class StoreService {
           continue;
         }
 
-        const previousAvailableQty = item.product.inventory.availableQty;
+        const productId = item.productId ?? item.product.id;
+        const inventoryRows = await transaction.$queryRaw<{
+          id: string;
+          availableQty: number;
+          reservedQty: number;
+        }[]>\`
+          SELECT id, availableQty, reservedQty
+          FROM Inventory
+          WHERE productId = ${productId} AND tenantId = ${tenantId}
+          FOR UPDATE
+        \`;
+        const lockedInventory = inventoryRows[0];
+        if (!lockedInventory || lockedInventory.reservedQty < item.quantity) {
+          throw new Error('RESERVED_STOCK_INCONSISTENT');
+        }
+
+        const previousAvailableQty = lockedInventory.availableQty;
         const newAvailableQty = previousAvailableQty + item.quantity;
-        const previousReservedQty = item.product.inventory.reservedQty;
-        const newReservedQty = Math.max(0, previousReservedQty - item.quantity);
+        const newReservedQty = lockedInventory.reservedQty - item.quantity;
 
         await transaction.inventory.update({
-          where: { productId: item.productId ?? '' },
+          where: { id: lockedInventory.id },
           data: {
             availableQty: newAvailableQty,
             reservedQty: newReservedQty,
