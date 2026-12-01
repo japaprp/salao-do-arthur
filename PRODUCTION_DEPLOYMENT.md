@@ -84,3 +84,32 @@ Não liberar o salão enquanto houver qualquer item BLOCKED em segurança, isola
 ## Alternativa self-hosted
 
 O diretório `ops/nginx` e os workflows `deploy-production.yml` / `rollback-production.yml` descrevem uma implantação Linux própria. Ela exige servidor, domínio, TLS, MySQL, systemd, backup e secrets próprios. Não usar essa alternativa sem decisão explícita e infraestrutura provisionada.
+
+
+## Guardrails de implantação — atualização 2026-11-30
+
+### Estado efetivo versus proposta da PR #2
+
+O serviço Render ativo foi consultado diretamente: salao-do-arthur-api continua na branch main, com auto-deploy habilitado. O render.yaml do main mantém prisma migrate deploy no startCommand e o hook de seed inicial. Portanto, um deploy do estado atual do main pode executar migrações automaticamente e a configuração de seed demonstrativo ainda representa risco.
+
+A branch fix/release-readiness-20261127 propõe:
+- autoDeployTrigger: off;
+- remoção do initialDeployHook;
+- ALLOW_DEMO_SEED=false e bloqueio do seed em produção;
+- startCommand: npm run start:prod, sem migração automática no startup.
+
+Essa configuração ainda não foi aplicada ao serviço Render ativo. Não presumir que editar render.yaml alterou a configuração do serviço.
+
+### Procedimento obrigatório antes de qualquer implantação
+
+1. Confirmar o hostname e o database/schema efetivamente usados por DATABASE_URL, sem compartilhar credenciais.
+2. Confirmar backup recente e executar teste de restauração.
+3. Revisar a sequência completa de migrações e executar ensaio no mesmo mecanismo e versão do banco de destino. O teste MySQL descartável do CI não substitui ensaio no TiDB Cloud.
+4. Aplicar migrações como etapa operacional separada, com janela e plano de rollback; a aplicação não deve migrar o banco automaticamente ao iniciar.
+5. Confirmar CORS_ORIGINS, domínio do frontend e HTTPS antes de habilitar renovação de sessão.
+6. Manter MERCADO_PAGO_CHECKOUT_READY=false até homologação do webhook, pagamentos, estornos e idempotência em sandbox.
+
+A PR altera o refresh cookie para SameSite=None; Secure em produção e valida Origin contra a allowlist. Isso permite o fluxo cross-site em navegadores que aceitam cookies de terceiros, mas não supera bloqueios de privacidade do navegador. Um domínio próprio com frontend e API no mesmo site continua recomendado.
+
+O checkout está protegido por dois controles independentes: configuração do estabelecimento e flag técnica no servidor, além da validação de credenciais e URL HTTPS do webhook. A configuração inicial permanece desabilitada.
+
