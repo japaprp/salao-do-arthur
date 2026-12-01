@@ -371,7 +371,25 @@ describe('PaymentsService', () => {
     );
   });
 
-  it('locks inventory before restocking an approved refund and records exact quantities', async () => {
+  it('rejects restocking all order items for a partial refund', async () => {
+    const payment = buildPaymentFixture();
+    payment.status = PaymentStatus.PAID;
+    payment.providerReference = 'mp-payment-1';
+    prisma.payment.findFirst.mockResolvedValue(payment);
+
+    await expect(service.refundPayment(
+      { userId: 'owner-1', tenantId: 'tenant-1', role: 'OWNER' } as never,
+      'payment-1',
+      { amount: 20, reason: 'Solicitação do cliente', restockItems: true },
+    )).rejects.toThrow(
+      'A reposição integral do estoque só é permitida no primeiro estorno integral.',
+    );
+
+    expect(mercadoPagoProvider.refundPayment).not.toHaveBeenCalled();
+    expect(transaction.refund.create).not.toHaveBeenCalled();
+  });
+
+  it('locks inventory before restocking a first full approved refund', async () => {
     const payment = buildPaymentFixture();
     payment.status = PaymentStatus.PAID;
     payment.providerReference = 'mp-payment-1';
@@ -383,14 +401,14 @@ describe('PaymentsService', () => {
     mercadoPagoProvider.refundPayment.mockResolvedValue({
       id: 'mp-refund-approved',
       status: 'approved',
-      amount: 20,
+      amount: 100,
       raw: { id: 'mp-refund-approved', status: 'approved' },
     });
 
     await service.refundPayment(
       { userId: 'owner-1', tenantId: 'tenant-1', role: 'OWNER' } as never,
       'payment-1',
-      { amount: 20, reason: 'Solicitação do cliente', restockItems: true },
+      { amount: 100, reason: 'Devolução integral', restockItems: true },
     );
 
     expect(transaction.$queryRaw).toHaveBeenCalled();

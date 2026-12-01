@@ -295,6 +295,13 @@ export class PaymentsService {
         );
       }
 
+      const isFirstFullRefund = alreadyRefunded === 0 && refundAmount >= paymentAmount;
+      if (dto.restockItems === true && !isFirstFullRefund) {
+        throw new BadRequestException(
+          'A reposição integral do estoque só é permitida no primeiro estorno integral. Estornos parciais exigem seleção de itens e quantidades.',
+        );
+      }
+
       if (!existingRefund) {
         await transaction.refund.create({
           data: {
