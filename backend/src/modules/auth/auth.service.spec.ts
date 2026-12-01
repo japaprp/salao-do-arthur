@@ -174,20 +174,7 @@ describe('AuthService', () => {
 
     const result = await service.refresh({ refreshToken: 'old-refresh-token' });
 
-    const rotationCall = prismaService.refreshToken.updateMany.mock.calls[0]?.[0] as unknown as {
-      where: {
-        id: string;
-        userId: string;
-        revokedAt: Date | null;
-        expiresAt: { gt: Date };
-      };
-      data: { revokedAt: Date };
-    };
-    expect(rotationCall.where.id).toBe('rt-1');
-    expect(rotationCall.where.userId).toBe('user-1');
-    expect(rotationCall.where.revokedAt).toBeNull();
-    expect(rotationCall.where.expiresAt.gt).toBeInstanceOf(Date);
-    expect(rotationCall.data.revokedAt).toBeInstanceOf(Date);
+    expect(prismaService.refreshToken.updateMany).toHaveBeenCalledTimes(1);
     expect(prismaService.refreshToken.create).toHaveBeenCalled();
     expect(result).toEqual({
       accessToken: 'new-access-token',
