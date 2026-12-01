@@ -58,6 +58,31 @@ validate_backend_migration_approval() {
     cd "${backup_dir}"
     sha256sum -c "${BACKUP_REFERENCE}.sha256"
   )
+
+  actual_db_target="$(node - "${env_file}" <<'NODE'
+const fs = require('node:fs');
+const envPath = process.argv[2];
+const line = fs.readFileSync(envPath, 'utf8')
+  .split(/\r?\n/)
+  .find(entry => entry.trim().startsWith('DATABASE_URL='));
+if (!line) process.exit(2);
+let value = line.slice(line.indexOf('=') + 1).trim();
+if (
+  (value.startsWith('"') && value.endsWith('"'))
+  || (value.startsWith("'") && value.endsWith("'"))
+) value = value.slice(1, -1);
+const parsed = new URL(value);
+const database = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+if (!parsed.hostname || !database) process.exit(3);
+process.stdout.write(parsed.hostname.toLowerCase() + (parsed.port ? ':' + parsed.port : '') + '/' + database);
+NODE
+)"
+  if [ "${actual_db_target}" != "${DATABASE_TARGET}" ]; then
+    echo "Migração bloqueada: o destino informado nao corresponde ao DATABASE_URL do arquivo de ambiente." >&2
+    echo "Destino configurado: ${actual_db_target}" >&2
+    echo "Destino confirmado: ${DATABASE_TARGET}" >&2
+    exit 1
+  fi
 }
 
 node_major="$(node -p "Number(process.versions.node.split('.')[0])")"
@@ -99,28 +124,6 @@ cd "${release_dir}"
 if [ "${component}" = "backend" ]; then
   npm ci
   npm run prisma:generate
-
-  actual_db_target="$(node - "${env_file}" <<'NODE'
-const fs = require('node:fs');
-const envPath = process.argv[2];
-const line = fs.readFileSync(envPath, 'utf8')
-  .split(/\r?\n/)
-  .find(entry => entry.trim().startsWith('DATABASE_URL='));
-if (!line) process.exit(2);
-let value = line.slice(line.indexOf('=') + 1).trim();
-if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
-const parsed = new URL(value);
-const database = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
-if (!parsed.hostname || !database) process.exit(3);
-process.stdout.write(parsed.hostname + (parsed.port ? ':' + parsed.port : '') + '/' + database);
-NODE
-)"
-  if [ "${actual_db_target}" != "${DATABASE_TARGET}" ]; then
-    echo "Migração bloqueada: o destino informado nao corresponde ao DATABASE_URL do arquivo de ambiente." >&2
-    echo "Destino configurado: ${actual_db_target}" >&2
-    echo "Destino confirmado: ${DATABASE_TARGET}" >&2
-    exit 1
-  fi
 
   npm run preflight:financial-appointment-duplicates
   npm run prisma:migrate:deploy
