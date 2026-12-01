@@ -328,7 +328,7 @@ describe('PaymentsService', () => {
     await service.refundPayment(
       { userId: 'owner-1', tenantId: 'tenant-1', role: 'OWNER' } as never,
       'payment-1',
-      { amount: 20, reason: 'Solicitação do cliente', restockItems: true },
+      { amount: 20, reason: 'Solicitação do cliente', restockItems: false },
     );
 
     expect(transaction.refund.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'reserved' }) }));
