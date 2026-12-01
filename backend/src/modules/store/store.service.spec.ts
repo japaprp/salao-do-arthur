@@ -28,6 +28,9 @@ describe('StoreService', () => {
       updateMany: jest.fn(),
       findMany: jest.fn(),
     },
+    payment: {
+      updateMany: jest.fn(),
+    },
     inventory: {
       update: jest.fn(),
     },
