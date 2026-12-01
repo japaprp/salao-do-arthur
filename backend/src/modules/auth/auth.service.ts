@@ -419,7 +419,7 @@ export class AuthService {
       where: { token: refreshTokenDto.refreshToken },
     });
 
-    if (!refreshToken || refreshToken.revokedAt) {
+    if (!refreshToken || refreshToken.revokedAt || refreshToken.userId !== userId) {
       throw new UnauthorizedException('Refresh token inválido ou revogado.');
     }
 
@@ -446,11 +446,20 @@ export class AuthService {
       expiresIn: this.jwtExpiresIn,
     });
 
-    // Opcionalmente rotacionar refresh token
-    await this.prisma.refreshToken.update({
-      where: { id: refreshToken.id },
-      data: { revokedAt: new Date() },
+    // Atomic compare-and-set prevents two concurrent requests from rotating one token.
+    const rotationAt = new Date();
+    const rotation = await this.prisma.refreshToken.updateMany({
+      where: {
+        id: refreshToken.id,
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: rotationAt },
+      },
+      data: { revokedAt: rotationAt },
     });
+    if (rotation.count !== 1) {
+      throw new UnauthorizedException('Refresh token já utilizado ou revogado.');
+    }
 
     const newRefreshToken = await this.generateRefreshToken(userId);
     await this.recordAuthAudit(user.tenantId, user.id, 'AUTH_REFRESH_TOKEN_ROTATED');
