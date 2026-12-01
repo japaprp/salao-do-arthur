@@ -359,7 +359,7 @@ describe('StoreService', () => {
       }),
     );
     expect(prisma.cart.update).toHaveBeenCalledWith({
-      where: { id: 'cart-1' },
+      where: { id: 'cart-1', tenantId: 'tenant-1' },
       data: { active: false, checkedOutAt: expect.any(Date) },
     });
     expect(result).toEqual(
