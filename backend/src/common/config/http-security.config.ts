@@ -19,8 +19,6 @@ export function isAllowedBrowserOrigin(
 }
 
 export function buildCorsOptions(isProduction = process.env.NODE_ENV === 'production'): CorsOptions {
-  const allowedOrigins = new Set(getAllowedOrigins());
-
   return {
     origin: (origin, callback) => {
       if (!origin) {
