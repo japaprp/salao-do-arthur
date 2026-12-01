@@ -5,6 +5,7 @@ import { StoreService } from './store.service';
 
 describe('StoreService', () => {
   const transaction = {
+    $queryRaw: jest.fn(),
     product: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -22,6 +23,8 @@ describe('StoreService', () => {
     },
     order: {
       create: jest.fn(),
+      findFirst: jest.fn(),
+      updateMany: jest.fn(),
       findMany: jest.fn(),
     },
     inventory: {
@@ -42,6 +45,7 @@ describe('StoreService', () => {
     ),
     payment: {
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     cart: {
       update: jest.fn(),
@@ -91,6 +95,8 @@ describe('StoreService', () => {
     });
     prisma.payment.update.mockResolvedValue({ id: 'payment-1' });
     prisma.cart.update.mockResolvedValue({ id: 'cart-1' });
+    transaction.$queryRaw.mockResolvedValue([{ id: 'inventory-1', availableQty: 10, reservedQty: 0 }]);
+    transaction.order.updateMany.mockResolvedValue({ count: 1 });
     settingsService.getByTenantId.mockResolvedValue({ enableCheckout: true });
     mercadoPagoProvider.createPreference.mockResolvedValue({
       preferenceId: 'preference-1',
@@ -143,6 +149,46 @@ describe('StoreService', () => {
     });
 
     await expect(service.checkout(user as never, {})).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects checkout when the locked inventory row has less stock than the cart snapshot', async () => {
+    transaction.cart.findFirst.mockResolvedValue({
+      id: 'cart-1',
+      items: [
+        {
+          id: 'item-1',
+          productId: 'product-1',
+          quantity: 2,
+          unitPrice: 50,
+          discountAmount: 0,
+          totalAmount: 100,
+          product: {
+            id: 'product-1',
+            name: 'Pomada modeladora',
+            sku: 'POM-001',
+            price: 50,
+            trackInventory: true,
+            inventory: {
+              id: 'inventory-1',
+              availableQty: 10,
+              reservedQty: 0,
+            },
+          },
+        },
+      ],
+    });
+    transaction.$queryRaw.mockResolvedValue([
+      { id: 'inventory-1', availableQty: 1, reservedQty: 0 },
+    ]);
+
+    await expect(service.checkout(user as never, {
+      deliveryMethod: DeliveryMethod.PICKUP,
+      paymentMethod: PaymentMethod.PIX,
+    })).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(transaction.order.create).not.toHaveBeenCalled();
+    expect(transaction.inventory.update).not.toHaveBeenCalled();
+    expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
   });
 
   it('creates an order, reserves stock and creates Mercado Pago preference during checkout', async () => {
@@ -201,8 +247,9 @@ describe('StoreService', () => {
         }),
       }),
     );
+    expect(transaction.$queryRaw).toHaveBeenCalled();
     expect(transaction.inventory.update).toHaveBeenCalledWith({
-      where: { productId: 'product-1' },
+      where: { id: 'inventory-1' },
       data: { availableQty: 8, reservedQty: 2 },
     });
     expect(transaction.stockMovement.create).toHaveBeenCalledWith(
