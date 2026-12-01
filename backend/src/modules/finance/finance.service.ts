@@ -21,6 +21,7 @@ export class FinanceService {
       const [
         appointmentRevenue,
         orderRevenue,
+        refundTotal,
         manualIncome,
         expenses,
         commissions,
@@ -39,16 +40,25 @@ export class FinanceService {
         transaction.order.aggregate({
           where: {
             tenantId,
-            status: { in: [OrderStatus.PAID, OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.SHIPPED, OrderStatus.DELIVERED] },
+            status: { in: [OrderStatus.PAID, OrderStatus.PREPARING, OrderStatus.READY_FOR_PICKUP, OrderStatus.SHIPPED, OrderStatus.DELIVERED, OrderStatus.REFUNDED] },
             paidAt: { gte: range.start, lt: range.end },
             deletedAt: null,
           },
           _sum: { totalAmount: true },
           _count: { id: true },
         }),
+        // Refund.updatedAt is the confirmation timestamp in the current refund lifecycle.
+        transaction.refund.aggregate({
+          where: {
+            status: 'approved',
+            updatedAt: { gte: range.start, lt: range.end },
+          },
+          _sum: { amount: true },
+        }),
         transaction.transaction.aggregate({
           where: {
             tenantId,
+            appointmentId: null,
             type: 'INCOME',
             status: 'CONFIRMED',
             recordedAt: { gte: range.start, lt: range.end },
@@ -100,15 +110,19 @@ export class FinanceService {
         decimalToNumber(appointmentRevenue._sum.totalAmount) +
         decimalToNumber(orderRevenue._sum.totalAmount) +
         decimalToNumber(manualIncome._sum.amount);
+      const refunds = decimalToNumber(refundTotal._sum.amount);
+      const netRevenue = revenue - refunds;
       const expenseTotal = decimalToNumber(expenses._sum.amount);
       const commissionTotal = decimalToNumber(commissions._sum.amount);
-      const netProfit = revenue - expenseTotal - commissionTotal;
+      const netProfit = netRevenue - expenseTotal - commissionTotal;
 
       return {
         period,
         range,
         summary: {
           revenue,
+          refunds,
+          netRevenue,
           appointmentRevenue: decimalToNumber(appointmentRevenue._sum.totalAmount),
           orderRevenue: decimalToNumber(orderRevenue._sum.totalAmount),
           manualIncome: decimalToNumber(manualIncome._sum.amount),
@@ -165,55 +179,37 @@ export class FinanceService {
         return;
       }
 
-      const existingCommission = await transaction.commission.findFirst({
-        where: { tenantId, appointmentId, professionalId: appointment.professionalId },
-        select: { id: true },
+      const percentage = Number(appointment.professional.commissionPercent);
+      const commissionAmount = roundMoney((Number(appointment.totalAmount) * percentage) / 100);
+      await transaction.commission.createMany({
+        data: [{
+          tenantId,
+          professionalId: appointment.professionalId,
+          appointmentId,
+          percentage,
+          amount: commissionAmount,
+          metadata: {
+            source: 'appointment_completed',
+            appointmentTotal: Number(appointment.totalAmount),
+          },
+        }],
+        skipDuplicates: true,
       });
 
-      if (!existingCommission) {
-        const percentage = Number(appointment.professional.commissionPercent);
-        const amount = roundMoney((Number(appointment.totalAmount) * percentage) / 100);
-        await transaction.commission.create({
-          data: {
-            tenantId,
-            professionalId: appointment.professionalId,
-            appointmentId,
-            percentage,
-            amount,
-            metadata: {
-              source: 'appointment_completed',
-              appointmentTotal: Number(appointment.totalAmount),
-            },
-          },
-        });
-      }
-
-      const existingRevenue = await transaction.transaction.findFirst({
-        where: {
+      await transaction.transaction.createMany({
+        data: [{
           tenantId,
           appointmentId,
+          professionalId: appointment.professionalId,
           type: 'INCOME',
           category: 'SERVICE',
-          deletedAt: null,
-        },
-        select: { id: true },
+          amount: appointment.totalAmount,
+          status: 'CONFIRMED',
+          description: 'Atendimento concluido',
+          recordedAt: appointment.finishedAt ?? new Date(),
+        }],
+        skipDuplicates: true,
       });
-
-      if (!existingRevenue) {
-        await transaction.transaction.create({
-          data: {
-            tenantId,
-            appointmentId,
-            professionalId: appointment.professionalId,
-            type: 'INCOME',
-            category: 'SERVICE',
-            amount: appointment.totalAmount,
-            status: 'CONFIRMED',
-            description: 'Atendimento concluido',
-            recordedAt: appointment.finishedAt ?? new Date(),
-          },
-        });
-      }
     });
   }
 }

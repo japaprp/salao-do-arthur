@@ -1,5 +1,7 @@
+import { createHash } from 'crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -113,15 +115,49 @@ export class PaymentsService {
       return { received: true, duplicated: true };
     }
 
-    const paymentDetails = await this.mercadoPagoProvider.getPayment(resourceId);
-    await this.applyProviderPaymentStatus(paymentDetails);
-
-    await this.prisma.paymentWebhookEvent.update({
-      where: { id: event.id },
-      data: { processedAt: new Date() },
+    // Claim the event atomically. A stale lease can be reclaimed after a worker crash.
+    const claimedAt = new Date();
+    const staleLeaseBefore = new Date(claimedAt.getTime() - 5 * 60_000);
+    const claim = await this.prisma.paymentWebhookEvent.updateMany({
+      where: {
+        id: event.id,
+        processedAt: null,
+        OR: [
+          { processingAt: null },
+          { processingAt: { lt: staleLeaseBefore } },
+        ],
+      },
+      data: { processingAt: claimedAt },
     });
 
-    return { received: true };
+    if (claim.count === 0) {
+      const latestEvent = await this.prisma.paymentWebhookEvent.findUnique({
+        where: { id: event.id },
+        select: { processedAt: true },
+      });
+      return latestEvent?.processedAt
+        ? { received: true, duplicated: true }
+        : { received: true, processing: true };
+    }
+
+    try {
+      const paymentDetails = await this.mercadoPagoProvider.getPayment(resourceId);
+      await this.applyProviderPaymentStatus(paymentDetails);
+
+      await this.prisma.paymentWebhookEvent.update({
+        where: { id: event.id },
+        data: { processedAt: new Date(), processingAt: null },
+      });
+
+      return { received: true };
+    } catch (error) {
+      // Release the lease so Mercado Pago can retry immediately after transient failures.
+      await this.prisma.paymentWebhookEvent.updateMany({
+        where: { id: event.id, processedAt: null },
+        data: { processingAt: null },
+      });
+      throw error;
+    }
   }
 
   async cancelPendingOrder(user: AuthenticatedUser, orderId: string) {
@@ -148,7 +184,28 @@ export class PaymentsService {
 
     const payment = order.payments[0];
     if (payment?.providerReference) {
-      await this.mercadoPagoProvider.cancelPayment(payment.providerReference);
+      const providerResult = await this.mercadoPagoProvider.cancelPayment(payment.providerReference);
+      await this.applyProviderPaymentStatus(providerResult);
+
+      if (!['approved', 'cancelled', 'rejected', 'refunded', 'charged_back'].includes(providerResult.status)) {
+        throw new ConflictException(
+          'O provedor ainda não confirmou o cancelamento. O pedido e o estoque permanecem reservados.',
+        );
+      }
+
+      return this.getOrderStatus(user, orderId);
+    }
+
+    const metadata = payment?.metadata;
+    const preferenceId =
+      metadata != null && typeof metadata === 'object' && !Array.isArray(metadata)
+        && typeof metadata['preferenceId'] === 'string'
+        ? metadata['preferenceId']
+        : null;
+    if (preferenceId) {
+      throw new ConflictException(
+        'O checkout externo ainda pode ser pago. Aguarde a expiração do link para cancelar o pedido com segurança.',
+      );
     }
 
     await this.cancelOrderAndReleaseReservation(order);
@@ -176,33 +233,144 @@ export class PaymentsService {
       throw new NotFoundException('Pagamento não encontrado.');
     }
 
-    if (payment.status !== PaymentStatus.PAID && payment.status !== PaymentStatus.PARTIALLY_REFUNDED) {
-      throw new BadRequestException('Apenas pagamentos aprovados podem ser estornados.');
-    }
-
-    if (!payment.providerReference) {
-      throw new BadRequestException('Pagamento sem referência do Mercado Pago.');
-    }
-
     const amount = dto.amount;
-    const paymentAmount = Number(payment.amount);
-    if (amount != null && amount > paymentAmount) {
-      throw new BadRequestException('Valor do estorno maior que o pagamento.');
+    const requestFingerprint = createHash('sha256')
+      .update(JSON.stringify({
+        paymentId: payment.id,
+        amount: amount == null ? null : amount.toFixed(2),
+        reason: dto.reason.trim(),
+        restockItems: dto.restockItems === true,
+      }))
+      .digest('hex');
+    const suppliedIdempotencyKey = dto.idempotencyKey?.trim();
+    const idempotencyKey = suppliedIdempotencyKey
+      ? createHash('sha256').update(`${payment.id}:${suppliedIdempotencyKey}`).digest('hex')
+      : requestFingerprint;
+
+    const reservation = await this.prisma.withTenant(user.tenantId, async transaction => {
+      // Serialize distinct refund requests for the same payment before reserving an amount.
+      await transaction.$queryRaw<{ id: string }[]>`
+        SELECT id FROM Payment
+        WHERE id = ${payment.id} AND tenantId = ${user.tenantId} AND deletedAt IS NULL
+        FOR UPDATE
+      `;
+
+      const lockedPayment = await transaction.payment.findFirst({
+        where: { id: payment.id, tenantId: user.tenantId, deletedAt: null },
+        select: { id: true, status: true, amount: true, providerReference: true },
+      });
+      if (!lockedPayment) {
+        throw new NotFoundException('Pagamento não encontrado.');
+      }
+      if (
+        lockedPayment.status !== PaymentStatus.PAID
+        && lockedPayment.status !== PaymentStatus.PARTIALLY_REFUNDED
+      ) {
+        throw new BadRequestException('Apenas pagamentos aprovados podem ser estornados.');
+      }
+      if (!lockedPayment.providerReference) {
+        throw new BadRequestException('Pagamento sem referência do Mercado Pago.');
+      }
+
+      const existingRefund = await transaction.refund.findUnique({
+        where: { idempotencyKey },
+        select: { id: true, amount: true, status: true, metadata: true },
+      });
+      if (existingRefund) {
+        const existingMetadata = existingRefund.metadata as unknown as Record<string, unknown> | null;
+        if (existingMetadata?.requestFingerprint !== requestFingerprint) {
+          throw new BadRequestException(
+            'Chave de idempotência já utilizada com dados diferentes ou sem assinatura de requisição verificável.',
+          );
+        }
+        if (['rejected', 'failed'].includes(existingRefund.status.toLowerCase())) {
+          throw new BadRequestException(
+            'O estorno anterior foi recusado. Revise o motivo e utilize uma nova chave de idempotência para uma nova tentativa.',
+          );
+        }
+        if (existingRefund.status !== 'reserved') {
+          return { completed: true as const };
+        }
+      }
+
+      const priorRefunds = await transaction.refund.aggregate({
+        where: {
+          paymentId: payment.id,
+          tenantId: user.tenantId,
+          status: { notIn: ['rejected', 'cancelled', 'superseded'] },
+          ...(existingRefund ? { id: { not: existingRefund.id } } : {}),
+        },
+        _sum: { amount: true },
+      });
+      const paymentAmount = Number(lockedPayment.amount);
+      const alreadyRefunded = Number(priorRefunds._sum.amount ?? 0);
+      const remainingAmount = Math.max(0, paymentAmount - alreadyRefunded);
+      const refundAmount = existingRefund ? Number(existingRefund.amount) : amount ?? remainingAmount;
+      if (
+        remainingAmount <= 0
+        || refundAmount <= 0
+        || refundAmount > remainingAmount
+        || (amount != null && amount > remainingAmount)
+      ) {
+        throw new BadRequestException(
+          'Valor do estorno maior que o saldo ainda disponível para estorno.',
+        );
+      }
+
+      const isFirstFullRefund = alreadyRefunded === 0 && refundAmount >= paymentAmount;
+      if (dto.restockItems === true && !isFirstFullRefund) {
+        throw new BadRequestException(
+          'A reposição integral do estoque só é permitida no primeiro estorno integral. Estornos parciais exigem seleção de itens e quantidades.',
+        );
+      }
+
+      if (!existingRefund) {
+        await transaction.refund.create({
+          data: {
+            tenantId: user.tenantId,
+            paymentId: payment.id,
+            idempotencyKey,
+            createdByUserId: user.userId,
+            amount: refundAmount,
+            reason: dto.reason,
+            status: 'reserved',
+            metadata: { requestFingerprint },
+          },
+        });
+      }
+
+      return {
+        completed: false as const,
+        providerReference: lockedPayment.providerReference,
+        refundAmount,
+        providerAmount: amount == null && alreadyRefunded === 0 ? undefined : refundAmount,
+        isTotalRefund: refundAmount >= remainingAmount,
+      };
+    });
+
+    if (reservation.completed) {
+      return this.prisma.payment.findFirstOrThrow({
+        where: { id: payment.id, tenantId: user.tenantId },
+        include: { refunds: true, order: { include: { items: true, payments: true } } },
+      });
     }
 
     const refundResult = await this.mercadoPagoProvider.refundPayment({
-      providerReference: payment.providerReference,
-      amount,
-      idempotencyKey: `refund-${payment.id}-${amount ?? 'total'}-${Date.now()}`,
+      providerReference: reservation.providerReference,
+      amount: reservation.providerAmount,
+      idempotencyKey,
     });
 
     await this.persistRefund({
       user,
       payment,
       refundResult,
+      idempotencyKey,
+      reservedAmount: reservation.refundAmount,
       reason: dto.reason,
       restockItems: dto.restockItems === true,
-      isTotalRefund: amount == null || amount >= paymentAmount,
+      isTotalRefund: reservation.isTotalRefund,
+      requestFingerprint,
     });
 
     return this.prisma.payment.findFirstOrThrow({
@@ -216,7 +384,7 @@ export class PaymentsService {
     const expiredPayments = await this.prisma.payment.findMany({
       where: {
         provider: MERCADO_PAGO_PROVIDER,
-        status: PaymentStatus.PENDING,
+        status: { in: [PaymentStatus.PENDING, PaymentStatus.AUTHORIZED] },
         expiresAt: { lte: new Date() },
         deletedAt: null,
       },
@@ -241,6 +409,11 @@ export class PaymentsService {
         try {
           const paymentDetails = await this.mercadoPagoProvider.getPayment(payment.providerReference);
           await this.applyProviderPaymentStatus(paymentDetails);
+
+          if (['pending', 'authorized', 'in_process'].includes(paymentDetails.status)) {
+            const cancellation = await this.mercadoPagoProvider.cancelPayment(payment.providerReference);
+            await this.applyProviderPaymentStatus(cancellation);
+          }
           continue;
         } catch {
           // If Mercado Pago cannot be reached, keep the payment pending for the next run.
@@ -278,24 +451,92 @@ export class PaymentsService {
       return;
     }
 
-    if (paymentDetails.status === 'approved' || paymentDetails.status === 'authorized') {
+    if (paymentDetails.status === 'authorized' || paymentDetails.status === 'approved') {
+      this.assertProviderPaymentMatchesOrder(payment.order, payment, paymentDetails);
+    }
+
+    if (paymentDetails.status === 'authorized') {
+      await this.markPaymentAuthorized(payment.order, payment, paymentDetails);
+      return;
+    }
+
+    if (paymentDetails.status === 'approved') {
       await this.confirmPaidOrder(payment.order, payment, paymentDetails);
       return;
     }
 
-    if (['rejected', 'cancelled', 'refunded', 'charged_back'].includes(paymentDetails.status)) {
+    if (paymentDetails.status === 'rejected' || paymentDetails.status === 'cancelled') {
       await this.cancelOrderAndReleaseReservation(payment.order, paymentDetails);
       return;
     }
 
+    if (paymentDetails.status === 'refunded' || paymentDetails.status === 'charged_back') {
+      await this.markPaymentReversed(payment.order, payment, paymentDetails);
+      return;
+    }
+
     await this.prisma.payment.update({
-      where: { id: payment.id },
+      where: { id: payment.id, tenantId: payment.tenantId },
       data: {
         status: PaymentStatus.PENDING,
         providerReference: paymentDetails.id,
         method: paymentDetails.paymentMethod ?? payment.method,
         metadata: paymentDetails.raw as Prisma.InputJsonObject,
       },
+    });
+  }
+
+  private assertProviderPaymentMatchesOrder(
+    order: OrderWithPayment,
+    payment: Payment,
+    paymentDetails: MercadoPagoPaymentDetails,
+  ): void {
+    if (paymentDetails.externalReference !== order.id) {
+      throw new BadRequestException(
+        'Referência externa do pagamento não corresponde ao pedido.',
+      );
+    }
+    if (payment.providerReference && payment.providerReference !== paymentDetails.id) {
+      throw new BadRequestException(
+        'Referência do provedor não corresponde ao pagamento registrado.',
+      );
+    }
+
+    const expectedPaymentAmountCents = Math.round(Number(payment.amount) * 100);
+    const expectedOrderAmountCents = Math.round(Number(order.totalAmount) * 100);
+    const receivedAmountCents = Math.round(Number(paymentDetails.transactionAmount) * 100);
+    if (
+      !Number.isFinite(expectedPaymentAmountCents)
+      || !Number.isFinite(expectedOrderAmountCents)
+      || !Number.isFinite(receivedAmountCents)
+      || expectedPaymentAmountCents !== expectedOrderAmountCents
+      || expectedOrderAmountCents !== receivedAmountCents
+    ) {
+      throw new BadRequestException(
+        'Valor confirmado pelo provedor não corresponde ao pagamento registrado.',
+      );
+    }
+  }
+
+  private async markPaymentAuthorized(
+    order: OrderWithPayment,
+    payment: Payment,
+    paymentDetails: MercadoPagoPaymentDetails,
+  ) {
+    await this.prisma.withTenant(order.tenantId, async transaction => {
+      await transaction.payment.updateMany({
+        where: {
+          id: payment.id,
+          tenantId: order.tenantId,
+          status: PaymentStatus.PENDING,
+        },
+        data: {
+          status: PaymentStatus.AUTHORIZED,
+          method: paymentDetails.paymentMethod ?? payment.method,
+          providerReference: paymentDetails.id,
+          metadata: paymentDetails.raw as Prisma.InputJsonObject,
+        },
+      });
     });
   }
 
@@ -308,34 +549,67 @@ export class PaymentsService {
       return;
     }
 
-    await this.prisma.withTenant(order.tenantId, async transaction => {
-      await transaction.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: PaymentStatus.PAID,
-          method: paymentDetails.paymentMethod ?? payment.method,
-          providerReference: paymentDetails.id,
-          paidAt: new Date(),
-          metadata: paymentDetails.raw as Prisma.InputJsonObject,
-        },
-      });
+    let settled = false;
+    try {
+      settled = await this.prisma.withTenant(order.tenantId, async transaction => {
+        const paidAt = new Date();
+        const orderClaim = await transaction.order.updateMany({
+          where: {
+            id: order.id,
+            tenantId: order.tenantId,
+            status: OrderStatus.PENDING_PAYMENT,
+          },
+          data: { status: OrderStatus.PAID, paidAt },
+        });
+        if (orderClaim.count === 0) {
+          return false;
+        }
 
-      await transaction.order.update({
-        where: { id: order.id },
-        data: { status: OrderStatus.PAID, paidAt: new Date() },
-      });
+        const paymentClaim = await transaction.payment.updateMany({
+          where: {
+            id: payment.id,
+            tenantId: order.tenantId,
+            status: { in: [PaymentStatus.PENDING, PaymentStatus.AUTHORIZED] },
+          },
+          data: {
+            status: PaymentStatus.PAID,
+            method: paymentDetails.paymentMethod ?? payment.method,
+            providerReference: paymentDetails.id,
+            paidAt,
+            metadata: paymentDetails.raw as Prisma.InputJsonObject,
+          },
+        });
+        if (paymentClaim.count === 0) {
+          // Throwing rolls back the order claim as well.
+          throw new Error('PAYMENT_ALREADY_SETTLED');
+        }
 
-      for (const item of order.items) {
+        for (const item of order.items) {
         if (!item.product?.trackInventory || !item.product.inventory) {
           continue;
         }
 
-        const previousQty = item.product.inventory.reservedQty;
-        const newQty = Math.max(0, previousQty - item.quantity);
-        await transaction.inventory.update({
-          where: { productId: item.productId ?? item.product.id },
-          data: { reservedQty: newQty },
+        const productId = item.productId ?? item.product.id;
+        const inventoryUpdate = await transaction.inventory.updateMany({
+          where: {
+            productId,
+            tenantId: order.tenantId,
+            reservedQty: { gte: item.quantity },
+          },
+          data: { reservedQty: { decrement: item.quantity } },
         });
+        if (inventoryUpdate.count === 0) {
+          throw new Error('RESERVED_STOCK_INCONSISTENT');
+        }
+        const inventoryAfter = await transaction.inventory.findUnique({
+          where: { productId },
+          select: { id: true, reservedQty: true },
+        });
+        if (!inventoryAfter) {
+          throw new Error('INVENTORY_NOT_FOUND');
+        }
+        const newQty = inventoryAfter.reservedQty;
+        const previousQty = newQty + item.quantity;
         await transaction.stockMovement.create({
           data: {
             tenantId: order.tenantId,
@@ -349,10 +623,19 @@ export class PaymentsService {
             reason: `Pagamento aprovado ${paymentDetails.id}`,
           },
         });
+        }
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'PAYMENT_ALREADY_SETTLED') {
+        return;
       }
-    });
+      throw error;
+    }
 
-    await this.loyaltyService.awardPaidOrder(order.tenantId, order.id);
+    if (settled) {
+      await this.loyaltyService.awardPaidOrder(order.tenantId, order.id);
+    }
   }
 
   private async cancelOrderAndReleaseReservation(
@@ -364,13 +647,24 @@ export class PaymentsService {
     }
 
     await this.prisma.withTenant(order.tenantId, async transaction => {
-      await transaction.order.update({
-        where: { id: order.id },
+      const cancellation = await transaction.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId: order.tenantId,
+          status: OrderStatus.PENDING_PAYMENT,
+        },
         data: { status: OrderStatus.CANCELLED, cancelledAt: new Date() },
       });
+      if (cancellation.count === 0) {
+        return;
+      }
 
       await transaction.payment.updateMany({
-        where: { orderId: order.id, tenantId: order.tenantId },
+        where: {
+          orderId: order.id,
+          tenantId: order.tenantId,
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.AUTHORIZED] },
+        },
         data: {
           status: PaymentStatus.CANCELLED,
           failureReason: paymentDetails?.statusDetail,
@@ -380,6 +674,84 @@ export class PaymentsService {
 
       await this.releaseReservedStock(transaction, order, `Pagamento cancelado`);
     });
+  }
+
+  private async markPaymentReversed(
+    order: OrderWithPayment,
+    payment: Payment,
+    paymentDetails: MercadoPagoPaymentDetails,
+  ) {
+    try {
+      await this.prisma.withTenant(order.tenantId, async transaction => {
+        const reversal = await transaction.order.updateMany({
+          where: {
+            id: order.id,
+            tenantId: order.tenantId,
+            status: {
+              in: [
+                OrderStatus.PAID,
+                OrderStatus.PREPARING,
+                OrderStatus.READY_FOR_PICKUP,
+                OrderStatus.SHIPPED,
+                OrderStatus.DELIVERED,
+              ],
+            },
+          },
+          data: { status: OrderStatus.REFUNDED },
+        });
+        if (reversal.count === 0) {
+          return;
+        }
+
+        const paymentReversal = await transaction.payment.updateMany({
+          where: {
+            id: payment.id,
+            tenantId: order.tenantId,
+            status: { in: [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED] },
+          },
+          data: {
+            status: PaymentStatus.REFUNDED,
+            failureReason: paymentDetails.statusDetail ?? paymentDetails.status,
+            metadata: paymentDetails.raw as Prisma.InputJsonObject,
+          },
+        });
+        if (paymentReversal.count === 0) {
+          throw new Error('PAYMENT_REVERSAL_ALREADY_APPLIED');
+        }
+
+        await transaction.refund.updateMany({
+          where: {
+            paymentId: payment.id,
+            tenantId: order.tenantId,
+            status: { notIn: ['rejected', 'cancelled', 'superseded'] },
+          },
+          data: {
+            status: 'superseded',
+            metadata: paymentDetails.raw as Prisma.InputJsonObject,
+          },
+        });
+
+        const idempotencyKey = createHash('sha256')
+          .update([payment.id, paymentDetails.id, paymentDetails.status].join(':'))
+          .digest('hex');
+        await transaction.refund.create({
+          data: {
+            tenantId: order.tenantId,
+            paymentId: payment.id,
+            idempotencyKey,
+            amount: payment.amount,
+            reason: paymentDetails.statusDetail ?? paymentDetails.status,
+            status: paymentDetails.status,
+            metadata: paymentDetails.raw as Prisma.InputJsonObject,
+          },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'PAYMENT_REVERSAL_ALREADY_APPLIED') {
+        return;
+      }
+      throw error;
+    }
   }
 
   private async releaseReservedStock(
@@ -392,18 +764,30 @@ export class PaymentsService {
         continue;
       }
 
-      const previousReservedQty = item.product.inventory.reservedQty;
-      const nextReservedQty = Math.max(0, previousReservedQty - item.quantity);
-      const previousAvailableQty = item.product.inventory.availableQty;
-      const nextAvailableQty = previousAvailableQty + item.quantity;
-
-      await transaction.inventory.update({
-        where: { productId: item.productId ?? item.product.id },
+      const productId = item.productId ?? item.product.id;
+      const inventoryUpdate = await transaction.inventory.updateMany({
+        where: {
+          productId,
+          tenantId: order.tenantId,
+          reservedQty: { gte: item.quantity },
+        },
         data: {
-          reservedQty: nextReservedQty,
-          availableQty: nextAvailableQty,
+          reservedQty: { decrement: item.quantity },
+          availableQty: { increment: item.quantity },
         },
       });
+      if (inventoryUpdate.count === 0) {
+        throw new Error('RESERVED_STOCK_INCONSISTENT');
+      }
+      const inventoryAfter = await transaction.inventory.findUnique({
+        where: { productId },
+        select: { id: true, availableQty: true },
+      });
+      if (!inventoryAfter) {
+        throw new Error('INVENTORY_NOT_FOUND');
+      }
+      const nextAvailableQty = inventoryAfter.availableQty;
+      const previousAvailableQty = nextAvailableQty - item.quantity;
       await transaction.stockMovement.create({
         data: {
           tenantId: order.tenantId,
@@ -424,54 +808,83 @@ export class PaymentsService {
     user: AuthenticatedUser;
     payment: Payment & { order: OrderWithPayment | null };
     refundResult: MercadoPagoRefundResult;
+    idempotencyKey: string;
+    reservedAmount: number;
     reason: string;
     restockItems: boolean;
     isTotalRefund: boolean;
+    requestFingerprint: string;
   }) {
     const order = input.payment.order;
     if (!order) {
       return;
     }
 
-    await this.prisma.withTenant(input.user.tenantId, async transaction => {
-      await transaction.refund.create({
-        data: {
+    const persisted = await this.prisma.withTenant(input.user.tenantId, async transaction => {
+      const reservationUpdate = await transaction.refund.updateMany({
+        where: {
+          idempotencyKey: input.idempotencyKey,
           tenantId: input.user.tenantId,
-          paymentId: input.payment.id,
-          createdByUserId: input.user.userId,
-          amount: input.refundResult.amount,
-          reason: input.reason,
-          status: input.refundResult.status,
-          metadata: input.refundResult.raw as Prisma.InputJsonObject,
+          status: 'reserved',
         },
-      });
-
-      await transaction.payment.update({
-        where: { id: input.payment.id },
         data: {
-          status: input.isTotalRefund
-            ? PaymentStatus.REFUNDED
-            : PaymentStatus.PARTIALLY_REFUNDED,
+          amount: input.refundResult.amount > 0
+            ? input.refundResult.amount
+            : input.reservedAmount,
+          status: input.refundResult.status,
+          metadata: {
+            requestFingerprint: input.requestFingerprint,
+            providerResponse: input.refundResult.raw as Prisma.InputJsonObject,
+          },
         },
       });
-
-      if (input.isTotalRefund) {
-        await transaction.order.update({
-          where: { id: order.id },
-          data: { status: OrderStatus.REFUNDED },
-        });
+      if (reservationUpdate.count === 0) {
+        return false;
       }
 
-      if (input.restockItems) {
+      const refundApproved = input.refundResult.status === 'approved';
+      if (refundApproved) {
+        await transaction.payment.update({
+          where: { id: input.payment.id },
+          data: {
+            status: input.isTotalRefund
+              ? PaymentStatus.REFUNDED
+              : PaymentStatus.PARTIALLY_REFUNDED,
+          },
+        });
+
+        if (input.isTotalRefund) {
+          await transaction.order.update({
+            where: { id: order.id },
+            data: { status: OrderStatus.REFUNDED },
+          });
+        }
+      }
+
+      if (refundApproved && input.restockItems) {
         for (const item of order.items) {
           if (!item.product?.trackInventory || !item.product.inventory) {
             continue;
           }
 
-          const previousQty = item.product.inventory.availableQty;
+          const productId = item.productId ?? item.product.id;
+          const inventoryRows = await transaction.$queryRaw<{
+            id: string;
+            availableQty: number;
+          }[]>`
+            SELECT id, availableQty
+            FROM Inventory
+            WHERE productId = ${productId} AND tenantId = ${order.tenantId}
+            FOR UPDATE
+          `;
+          const lockedInventory = inventoryRows[0];
+          if (!lockedInventory) {
+            throw new Error('INVENTORY_NOT_FOUND');
+          }
+          const previousQty = lockedInventory.availableQty;
           const newQty = previousQty + item.quantity;
           await transaction.inventory.update({
-            where: { productId: item.productId ?? item.product.id },
+            where: { id: lockedInventory.id },
             data: { availableQty: newQty },
           });
           await transaction.stockMovement.create({
@@ -490,17 +903,25 @@ export class PaymentsService {
           });
         }
       }
+      return true;
     });
+
+    if (!persisted) {
+      return;
+    }
 
     await this.auditService.record({
       tenantId: input.user.tenantId,
       userId: input.user.userId,
-      action: input.isTotalRefund ? 'payment.refund.total' : 'payment.refund.partial',
+      action: input.refundResult.status === 'approved'
+        ? (input.isTotalRefund ? 'payment.refund.total' : 'payment.refund.partial')
+        : 'payment.refund.requested',
       entity: 'Payment',
       entityId: input.payment.id,
       metadata: {
         amount: input.refundResult.amount,
-        restockItems: input.restockItems,
+        status: input.refundResult.status,
+        restockItems: input.refundResult.status === 'approved' && input.restockItems,
         reason: input.reason,
       },
     });

@@ -12,18 +12,56 @@ on:
           - backend
           - web
         default: all
+      database_migration_approved:
+        description: Confirmar explicitamente a aplicação de migrações no banco de produção
+        required: false
+        type: boolean
+        default: false
+      backup_restore_verified:
+        description: Confirmar que o backup foi verificado e a restauração foi testada
+        required: false
+        type: boolean
+        default: false
+      database_target:
+        description: Destino confirmado no formato host[:porta]/database, sem credenciais
+        required: false
+        type: string
+        default: ''
+      backup_reference:
+        description: Nome do backup em shared/backups (com arquivo .sha256)
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
+concurrency:
+  group: salao-production-release
+  cancel-in-progress: false
+
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     name: Deploy production
     runs-on: ubuntu-latest
     environment: production
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Validate production database migration gate
+        if: ${{ inputs.component == 'all' || inputs.component == 'backend' }}
+        env:
+          DATABASE_MIGRATION_APPROVED: ${{ inputs.database_migration_approved }}
+          BACKUP_RESTORE_VERIFIED: ${{ inputs.backup_restore_verified }}
+          DATABASE_TARGET: ${{ inputs.database_target }}
+          BACKUP_REFERENCE: ${{ inputs.backup_reference }}
+        run: |
+          test "${DATABASE_MIGRATION_APPROVED}" = "true" || { echo "Backend deploy requires explicit database migration approval."; exit 1; }
+          test "${BACKUP_RESTORE_VERIFIED}" = "true" || { echo "Backend deploy requires verified backup and restore."; exit 1; }
+          [[ "${DATABASE_TARGET}" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9_-]+$ ]] || { echo "DATABASE_TARGET must be host[:port]/database without credentials."; exit 1; }
+          [[ "${BACKUP_REFERENCE}" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "BACKUP_REFERENCE must be a filename only."; exit 1; }
 
       - name: Prepare release id
         run: echo "RELEASE_ID=${GITHUB_SHA::12}-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
@@ -75,9 +113,13 @@ jobs:
           SSH_PORT: ${{ secrets.PRODUCTION_PORT }}
           SSH_USER: ${{ secrets.PRODUCTION_USER }}
           APP_ROOT: ${{ secrets.PRODUCTION_APP_ROOT }}
+          DATABASE_MIGRATION_APPROVED: ${{ inputs.database_migration_approved }}
+          BACKUP_RESTORE_VERIFIED: ${{ inputs.backup_restore_verified }}
+          DATABASE_TARGET: ${{ inputs.database_target }}
+          BACKUP_REFERENCE: ${{ inputs.backup_reference }}
         run: |
           ssh -p "${SSH_PORT}" "${SSH_USER}@${SSH_HOST}" \
-            "chmod +x /tmp/salao-deploy/production-release.sh && APP_ROOT='${APP_ROOT}' /tmp/salao-deploy/production-release.sh backend '${RELEASE_ID}' '/tmp/salao-deploy/backend-${RELEASE_ID}.tgz'"
+            "chmod +x /tmp/salao-deploy/production-release.sh && APP_ROOT='${APP_ROOT}' DATABASE_MIGRATION_APPROVED='${DATABASE_MIGRATION_APPROVED}' BACKUP_RESTORE_VERIFIED='${BACKUP_RESTORE_VERIFIED}' DATABASE_TARGET='${DATABASE_TARGET}' BACKUP_REFERENCE='${BACKUP_REFERENCE}' /tmp/salao-deploy/production-release.sh backend '${RELEASE_ID}' '/tmp/salao-deploy/backend-${RELEASE_ID}.tgz'"
 
       - name: Run web deploy
         if: ${{ inputs.component == 'all' || inputs.component == 'web' }}

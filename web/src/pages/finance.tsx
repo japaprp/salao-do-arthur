@@ -117,12 +117,32 @@ const FinancePage: NextPage = () => {
             <Grid container spacing={2.5} sx={{ mb: 4 }}>
               <Grid item {...metricGridProps}>
                 <StatCard
-                  title="Receitas"
-                  subtitle="Atendimentos, loja e entradas"
+                  title="Receita bruta"
+                  subtitle="Atendimentos, loja e entradas antes dos estornos"
                   value={formatCurrency(summary?.revenue ?? 0)}
                   icon={<MoneyIcon color="success" />}
                   valueColor="success.main"
                   footnote={`${summary?.appointmentCount ?? 0} atendimentos e ${summary?.orderCount ?? 0} pedidos.`}
+                />
+              </Grid>
+              <Grid item {...metricGridProps}>
+                <StatCard
+                  title="Estornos"
+                  subtitle="Devoluções confirmadas no período"
+                  value={formatCurrency(summary?.refunds ?? 0)}
+                  icon={<ReceiptIcon color="error" />}
+                  valueColor="error.main"
+                  footnote="Valores efetivamente estornados."
+                />
+              </Grid>
+              <Grid item {...metricGridProps}>
+                <StatCard
+                  title="Receita líquida"
+                  subtitle="Receita bruta menos estornos"
+                  value={formatCurrency(summary?.netRevenue ?? 0)}
+                  icon={<MoneyIcon color="success" />}
+                  valueColor="success.main"
+                  footnote="Receita após devoluções confirmadas."
                 />
               </Grid>
               <Grid item {...metricGridProps}>
@@ -148,7 +168,7 @@ const FinancePage: NextPage = () => {
               <Grid item {...metricGridProps}>
                 <StatCard
                   title="Lucro"
-                  subtitle="Receita - despesas - comissões"
+                  subtitle="Receita líquida - despesas - comissões"
                   value={formatCurrency(summary?.netProfit ?? 0)}
                   icon={<SavingsIcon color="primary" />}
                   valueColor={(summary?.netProfit ?? 0) >= 0 ? 'primary.main' : 'error.main'}
@@ -170,6 +190,7 @@ const FinancePage: NextPage = () => {
                         ['Atendimentos', summary?.appointmentRevenue ?? 0],
                         ['Loja', summary?.orderRevenue ?? 0],
                         ['Entradas manuais', summary?.manualIncome ?? 0],
+                        ['Estornos', -(summary?.refunds ?? 0)],
                         ['Despesas', -(summary?.expenses ?? 0)],
                         ['Comissões', -(summary?.commissions ?? 0)],
                       ].map(([label, value]) => (

@@ -14,8 +14,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: salao-production-release
+  cancel-in-progress: false
+
 jobs:
   rollback:
+    if: github.ref == 'refs/heads/main'
     name: Rollback production
     runs-on: ubuntu-latest
     environment: production

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   DeliveryMethod,
   OrderStatus,
@@ -15,6 +16,7 @@ import { MercadoPagoCheckoutProvider } from '../payments/mercado-pago.provider';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { CheckoutDto } from './dto/checkout.dto';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto';
+import { SettingsService } from '../settings/settings.service';
 
 type CartWithItems = Prisma.CartGetPayload<{
   include: {
@@ -38,6 +40,8 @@ export class StoreService {
     private readonly prisma: PrismaService,
     private readonly clientsService: ClientsService,
     private readonly mercadoPagoProvider: MercadoPagoCheckoutProvider,
+    private readonly settingsService: SettingsService,
+    private readonly configService: ConfigService,
   ) {}
 
   async listProducts(tenantId: string) {
@@ -151,6 +155,7 @@ export class StoreService {
   }
 
   async checkout(user: AuthenticatedUser, dto: CheckoutDto) {
+    await this.assertCheckoutEnabled(user.tenantId);
     const client = await this.clientsService.findByUserIdAndTenant(user.userId, user.tenantId);
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
 
@@ -163,6 +168,21 @@ export class StoreService {
       );
       if (cart.items.length === 0) {
         throw new BadRequestException('Carrinho vazio.');
+      }
+
+      const cartClaim = await transaction.cart.updateMany({
+        where: {
+          id: cart.id,
+          tenantId: user.tenantId,
+          userId: user.userId,
+          active: true,
+          checkedOutAt: null,
+          deletedAt: null,
+        },
+        data: { active: false },
+      });
+      if (cartClaim.count !== 1) {
+        throw new BadRequestException('Este carrinho já está sendo processado em outro checkout.');
       }
 
       for (const item of cart.items) {
@@ -220,14 +240,28 @@ export class StoreService {
           continue;
         }
 
-        const previousQty = item.product.inventory.availableQty;
+        const inventoryRows = await transaction.$queryRaw<{
+          id: string;
+          availableQty: number;
+          reservedQty: number;
+        }[]>`
+          SELECT id, availableQty, reservedQty
+          FROM Inventory
+          WHERE productId = ${item.productId} AND tenantId = ${user.tenantId}
+          FOR UPDATE
+        `;
+        const lockedInventory = inventoryRows[0];
+        if (!lockedInventory || lockedInventory.availableQty < item.quantity) {
+          throw new BadRequestException(`Estoque insuficiente para ${item.product.name}.`);
+        }
+
+        const previousQty = lockedInventory.availableQty;
         const newQty = previousQty - item.quantity;
-        const previousReservedQty = item.product.inventory.reservedQty;
         await transaction.inventory.update({
-          where: { productId: item.productId },
+          where: { id: lockedInventory.id },
           data: {
             availableQty: newQty,
-            reservedQty: previousReservedQty + item.quantity,
+            reservedQty: lockedInventory.reservedQty + item.quantity,
           },
         });
         await transaction.stockMovement.create({
@@ -264,7 +298,7 @@ export class StoreService {
       });
 
       const updatedPayment = await this.prisma.payment.update({
-        where: { id: payment.id },
+        where: { id: payment.id, tenantId: user.tenantId },
         data: {
           metadata: {
             preferenceId: preference.preferenceId,
@@ -274,7 +308,7 @@ export class StoreService {
       });
 
       await this.prisma.cart.update({
-        where: { id: cartId },
+        where: { id: cartId, tenantId: user.tenantId },
         data: { active: false, checkedOutAt: new Date() },
       });
 
@@ -289,6 +323,7 @@ export class StoreService {
       };
     } catch (error) {
       await this.releaseCheckoutReservation(order.id, user.tenantId);
+      await this.restoreCartAfterCheckoutFailure(cartId, user.tenantId, user.userId);
       throw error;
     }
   }
@@ -382,6 +417,63 @@ export class StoreService {
     );
   }
 
+  private async assertCheckoutEnabled(tenantId: string): Promise<void> {
+    const settings = await this.settingsService.getByTenantId(tenantId);
+    if (!settings.enableCheckout) {
+      throw new BadRequestException('Checkout online desativado para este estabelecimento.');
+    }
+
+    if (this.configService.get<string>('MERCADO_PAGO_CHECKOUT_READY') !== 'true') {
+      throw new BadRequestException('Checkout online ainda não foi liberado pela equipe técnica.');
+    }
+
+    const requiredProviderConfig = [
+      'MERCADO_PAGO_ACCESS_TOKEN',
+      'MERCADO_PAGO_WEBHOOK_SECRET',
+    ];
+    const missingConfig = requiredProviderConfig.filter(
+      key => !this.configService.get<string>(key)?.trim(),
+    );
+    const webhookUrl = this.configService.get<string>('MERCADO_PAGO_WEBHOOK_URL');
+    if (missingConfig.length > 0 || !webhookUrl?.startsWith('https://')) {
+      throw new BadRequestException('Checkout online indisponível: configuração do Mercado Pago incompleta.');
+    }
+  }
+
+  private async restoreCartAfterCheckoutFailure(
+    cartId: string,
+    tenantId: string,
+    userId: string,
+  ): Promise<void> {
+    await this.prisma.withTenant(tenantId, async transaction => {
+      const activeCart = await transaction.cart.findFirst({
+        where: {
+          tenantId,
+          userId,
+          active: true,
+          checkedOutAt: null,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (activeCart) {
+        return;
+      }
+
+      await transaction.cart.updateMany({
+        where: {
+          id: cartId,
+          tenantId,
+          userId,
+          active: false,
+          checkedOutAt: null,
+          deletedAt: null,
+        },
+        data: { active: true },
+      });
+    });
+  }
+
   private async releaseCheckoutReservation(orderId: string, tenantId: string): Promise<void> {
     await this.prisma.withTenant(tenantId, async transaction => {
       const order = await transaction.order.findFirst({
@@ -400,12 +492,23 @@ export class StoreService {
         return;
       }
 
-      await transaction.order.update({
-        where: { id: order.id },
+      const cancellation = await transaction.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId,
+          status: OrderStatus.PENDING_PAYMENT,
+        },
         data: { status: OrderStatus.CANCELLED, cancelledAt: new Date() },
       });
+      if (cancellation.count === 0) {
+        return;
+      }
       await transaction.payment.updateMany({
-        where: { orderId: order.id, tenantId },
+        where: {
+          orderId: order.id,
+          tenantId,
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.AUTHORIZED] },
+        },
         data: {
           status: PaymentStatus.CANCELLED,
           failureReason: 'Falha ao criar preferência Mercado Pago.',
@@ -417,13 +520,28 @@ export class StoreService {
           continue;
         }
 
-        const previousAvailableQty = item.product.inventory.availableQty;
+        const productId = item.productId ?? item.product.id;
+        const inventoryRows = await transaction.$queryRaw<{
+          id: string;
+          availableQty: number;
+          reservedQty: number;
+        }[]>`
+          SELECT id, availableQty, reservedQty
+          FROM Inventory
+          WHERE productId = ${productId} AND tenantId = ${tenantId}
+          FOR UPDATE
+        `;
+        const lockedInventory = inventoryRows[0];
+        if (!lockedInventory || lockedInventory.reservedQty < item.quantity) {
+          throw new Error('RESERVED_STOCK_INCONSISTENT');
+        }
+
+        const previousAvailableQty = lockedInventory.availableQty;
         const newAvailableQty = previousAvailableQty + item.quantity;
-        const previousReservedQty = item.product.inventory.reservedQty;
-        const newReservedQty = Math.max(0, previousReservedQty - item.quantity);
+        const newReservedQty = lockedInventory.reservedQty - item.quantity;
 
         await transaction.inventory.update({
-          where: { productId: item.productId ?? '' },
+          where: { id: lockedInventory.id },
           data: {
             availableQty: newAvailableQty,
             reservedQty: newReservedQty,

@@ -279,7 +279,6 @@ export interface UpdateAppointmentDto extends Partial<CreateAppointmentDto> {
 
 export interface AuthResponse {
   accessToken: string;
-  refreshToken: string;
   tokenType: string;
   expiresIn: string | number;
   refreshExpiresIn?: string | number;
@@ -380,6 +379,8 @@ export interface FinanceOverview {
   };
   summary: {
     revenue: number;
+    refunds: number;
+    netRevenue: number;
     appointmentRevenue: number;
     orderRevenue: number;
     manualIncome: number;

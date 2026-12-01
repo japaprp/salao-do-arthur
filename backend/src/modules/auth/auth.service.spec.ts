@@ -141,6 +141,76 @@ describe('AuthService', () => {
     });
   });
 
+  it('rotates a refresh token with an atomic single-use claim', async () => {
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    const user = {
+      id: 'user-1',
+      email: 'cliente@barbeariadoartur.app',
+      role: UserRole.CLIENT,
+      tenantId: 'tenant-1',
+      isActive: true,
+    };
+    jwtService.verify.mockReturnValue({ sub: 'user-1' });
+    jwtService.sign
+      .mockReturnValueOnce('new-access-token')
+      .mockReturnValueOnce('new-refresh-token');
+    prismaService.refreshToken.findUnique.mockResolvedValue({
+      id: 'rt-1',
+      userId: 'user-1',
+      token: 'old-refresh-token',
+      expiresAt,
+      revokedAt: null,
+    });
+    prismaService.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+    prismaService.refreshToken.create.mockResolvedValue({
+      id: 'rt-2',
+      userId: 'user-1',
+      token: 'new-refresh-token',
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      revokedAt: null,
+      createdAt: new Date(),
+    });
+    usersService.findById.mockResolvedValue(user);
+
+    const result = await service.refresh({ refreshToken: 'old-refresh-token' });
+
+    expect(prismaService.refreshToken.updateMany).toHaveBeenCalledTimes(1);
+    expect(prismaService.refreshToken.create).toHaveBeenCalled();
+    expect(result).toEqual({
+      accessToken: 'new-access-token',
+      refreshToken: 'new-refresh-token',
+      tokenType: 'Bearer',
+      expiresIn: '1h',
+    });
+  });
+
+  it('rejects a refresh token when another request already rotated it', async () => {
+    const user = {
+      id: 'user-1',
+      email: 'cliente@barbeariadoartur.app',
+      role: UserRole.CLIENT,
+      tenantId: 'tenant-1',
+      isActive: true,
+    };
+    jwtService.verify.mockReturnValue({ sub: 'user-1' });
+    prismaService.refreshToken.findUnique.mockResolvedValue({
+      id: 'rt-1',
+      userId: 'user-1',
+      token: 'old-refresh-token',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      revokedAt: null,
+    });
+    prismaService.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+    usersService.findById.mockResolvedValue(user);
+
+    await expect(
+      service.refresh({ refreshToken: 'old-refresh-token' }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(prismaService.refreshToken.create).not.toHaveBeenCalled();
+    expect(auditService.record).not.toHaveBeenCalled();
+  });
+
   it('throws UnauthorizedException when password is invalid', async () => {
     tenantsService.findBySubdomain.mockResolvedValue({
       id: 'tenant-1',

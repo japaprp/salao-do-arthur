@@ -25,7 +25,10 @@ export class LoggingMiddleware implements NestMiddleware {
       ],
     });
 
-    if (process.env.NODE_ENV !== 'production') {
+    if (process.env.NODE_ENV === 'production') {
+      // Render captures stdout/stderr; file logs alone are ephemeral and not observable there.
+      this.logger.add(new winston.transports.Console());
+    } else {
       this.logger.add(
         new winston.transports.Console({
           format: winston.format.combine(
