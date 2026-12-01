@@ -110,17 +110,15 @@ describe('FinanceService', () => {
     expect(result.summary.refunds).toBe(40);
     expect(result.summary.netRevenue).toBe(310);
     expect(result.summary.netProfit).toBe(300);
-    expect(transaction.refund.aggregate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          status: 'approved',
-          updatedAt: expect.objectContaining({
-            gte: expect.any(Date),
-            lt: expect.any(Date),
-          }),
-        }),
-      }),
-    );
+    const refundAggregateCall = transaction.refund.aggregate.mock.calls[0]?.[0] as unknown as {
+      where: {
+        status: string;
+        updatedAt: { gte: Date; lt: Date };
+      };
+    };
+    expect(refundAggregateCall.where.status).toBe('approved');
+    expect(refundAggregateCall.where.updatedAt.gte).toBeInstanceOf(Date);
+    expect(refundAggregateCall.where.updatedAt.lt).toBeInstanceOf(Date);
   });
 
   it('excludes appointment-linked income from the manual income total', async () => {

@@ -30,12 +30,22 @@ describe('HealthService', () => {
       new Error('Access denied for user secret-user at db.internal:4000'),
     );
 
-    await expect(service.getReadiness()).rejects.toMatchObject({
-      response: expect.objectContaining({
+    let thrown: unknown;
+    try {
+      await service.getReadiness();
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(ServiceUnavailableException);
+    if (thrown instanceof ServiceUnavailableException) {
+      const response = thrown.getResponse();
+      expect(response).toMatchObject({
         status: 'error',
         database: 'down',
         message: 'Database unavailable',
-      }),
-    });
+      });
+      expect(JSON.stringify(response)).not.toContain('secret-user');
+    }
   });
 });
