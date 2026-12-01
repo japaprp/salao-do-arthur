@@ -64,7 +64,7 @@ describe('AuthController refresh token transport', () => {
     };
     const controller = new AuthController(authService as never, configService as never);
 
-    const result = await controller.login({}, response as never);
+    const result = await controller.login({} as never, response as never);
 
     expect(result).toEqual({
       accessToken: 'short-lived-access-token',
