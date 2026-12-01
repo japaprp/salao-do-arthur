@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
@@ -15,6 +15,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RefreshTokenGuard } from './guards/refresh-token.guard';
 import { AuthenticatedUser } from './types/authenticated-user.type';
 import { REFRESH_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_PATH } from './auth.constants';
+import { isAllowedBrowserOrigin } from '../../common/config/http-security.config';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -105,6 +106,14 @@ export class AuthController {
     @Body() refreshTokenDto: RefreshTokenDto,
     @Res({ passthrough: true }) response: Response,
   ) {
+    const isProduction = this.configService.get<string>('NODE_ENV') === 'production';
+    if (
+      isProduction
+      && (!request.headers.origin || !isAllowedBrowserOrigin(request.headers.origin, true))
+    ) {
+      throw new ForbiddenException('Origem não autorizada para renovar a sessão.');
+    }
+
     const refreshToken = this.getRefreshTokenFromRequest(request) ?? refreshTokenDto.refreshToken;
     const authResponse = await this.authService.refresh({ refreshToken });
     const { refreshToken: rotatedRefreshToken, ...publicResponse } = authResponse;
@@ -140,7 +149,7 @@ export class AuthController {
     response.cookie(REFRESH_TOKEN_COOKIE_NAME, refreshToken, {
       httpOnly: true,
       secure: this.configService.get<string>('NODE_ENV') === 'production',
-      sameSite: 'lax',
+      sameSite: this.configService.get<string>('NODE_ENV') === 'production' ? 'none' : 'lax',
       path: REFRESH_TOKEN_COOKIE_PATH,
       maxAge: this.authService.getRefreshTokenMaxAgeMs(),
     });
