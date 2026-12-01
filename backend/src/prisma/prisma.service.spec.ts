@@ -55,7 +55,7 @@ function createServiceHarness() {
     }),
   });
 
-  return { service, fakeTransaction, extendedClient };
+  return { service, fakeTransaction, extendedClient, query };
 }
 
 describe('PrismaService.withTenant', () => {
