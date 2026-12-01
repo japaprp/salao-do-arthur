@@ -212,13 +212,18 @@ export class PaymentsService {
     }
 
     const amount = dto.amount;
-    const idempotencyKey = createHash('sha256')
-      .update([
-        payment.id,
-        amount == null ? 'total' : amount.toFixed(2),
-        dto.idempotencyKey?.trim() || dto.reason.trim(),
-      ].join(':'))
+    const requestFingerprint = createHash('sha256')
+      .update(JSON.stringify({
+        paymentId: payment.id,
+        amount: amount == null ? null : amount.toFixed(2),
+        reason: dto.reason.trim(),
+        restockItems: dto.restockItems === true,
+      }))
       .digest('hex');
+    const suppliedIdempotencyKey = dto.idempotencyKey?.trim();
+    const idempotencyKey = suppliedIdempotencyKey
+      ? createHash('sha256').update(`${payment.id}:${suppliedIdempotencyKey}`).digest('hex')
+      : requestFingerprint;
 
     const reservation = await this.prisma.withTenant(user.tenantId, async transaction => {
       // Serialize distinct refund requests for the same payment before reserving an amount.
@@ -247,10 +252,18 @@ export class PaymentsService {
 
       const existingRefund = await transaction.refund.findUnique({
         where: { idempotencyKey },
-        select: { id: true, amount: true, status: true },
+        select: { id: true, amount: true, status: true, metadata: true },
       });
-      if (existingRefund && existingRefund.status !== 'reserved') {
-        return { completed: true as const };
+      if (existingRefund) {
+        const existingMetadata = existingRefund.metadata as Record<string, unknown> | null;
+        if (existingMetadata?.requestFingerprint !== requestFingerprint) {
+          throw new BadRequestException(
+            'Chave de idempotência já utilizada com dados diferentes ou sem assinatura de requisição verificável.',
+          );
+        }
+        if (existingRefund.status !== 'reserved') {
+          return { completed: true as const };
+        }
       }
 
       const priorRefunds = await transaction.refund.aggregate({
@@ -287,6 +300,7 @@ export class PaymentsService {
             amount: refundAmount,
             reason: dto.reason,
             status: 'reserved',
+            metadata: { requestFingerprint },
           },
         });
       }
@@ -322,6 +336,7 @@ export class PaymentsService {
       reason: dto.reason,
       restockItems: dto.restockItems === true,
       isTotalRefund: reservation.isTotalRefund,
+      requestFingerprint,
     });
 
     return this.prisma.payment.findFirstOrThrow({
@@ -696,6 +711,7 @@ export class PaymentsService {
     reason: string;
     restockItems: boolean;
     isTotalRefund: boolean;
+    requestFingerprint: string;
   }) {
     const order = input.payment.order;
     if (!order) {
@@ -714,7 +730,10 @@ export class PaymentsService {
             ? input.refundResult.amount
             : input.reservedAmount,
           status: input.refundResult.status,
-          metadata: input.refundResult.raw as Prisma.InputJsonObject,
+          metadata: {
+            requestFingerprint: input.requestFingerprint,
+            providerResponse: input.refundResult.raw as Prisma.InputJsonObject,
+          },
         },
       });
       if (reservationUpdate.count === 0) {
