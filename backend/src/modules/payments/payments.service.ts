@@ -355,7 +355,7 @@ export class PaymentsService {
     const expiredPayments = await this.prisma.payment.findMany({
       where: {
         provider: MERCADO_PAGO_PROVIDER,
-        status: PaymentStatus.PENDING,
+        status: { in: [PaymentStatus.PENDING, PaymentStatus.AUTHORIZED] },
         expiresAt: { lte: new Date() },
         deletedAt: null,
       },
@@ -380,6 +380,11 @@ export class PaymentsService {
         try {
           const paymentDetails = await this.mercadoPagoProvider.getPayment(payment.providerReference);
           await this.applyProviderPaymentStatus(paymentDetails);
+
+          if (['pending', 'authorized', 'in_process'].includes(paymentDetails.status)) {
+            const cancellation = await this.mercadoPagoProvider.cancelPayment(payment.providerReference);
+            await this.applyProviderPaymentStatus(cancellation);
+          }
           continue;
         } catch {
           // If Mercado Pago cannot be reached, keep the payment pending for the next run.
@@ -417,7 +422,12 @@ export class PaymentsService {
       return;
     }
 
-    if (paymentDetails.status === 'approved' || paymentDetails.status === 'authorized') {
+    if (paymentDetails.status === 'authorized') {
+      await this.markPaymentAuthorized(payment.order, payment, paymentDetails);
+      return;
+    }
+
+    if (paymentDetails.status === 'approved') {
       await this.confirmPaidOrder(payment.order, payment, paymentDetails);
       return;
     }
@@ -440,6 +450,28 @@ export class PaymentsService {
         method: paymentDetails.paymentMethod ?? payment.method,
         metadata: paymentDetails.raw as Prisma.InputJsonObject,
       },
+    });
+  }
+
+  private async markPaymentAuthorized(
+    order: OrderWithPayment,
+    payment: Payment,
+    paymentDetails: MercadoPagoPaymentDetails,
+  ) {
+    await this.prisma.withTenant(order.tenantId, async transaction => {
+      await transaction.payment.updateMany({
+        where: {
+          id: payment.id,
+          tenantId: order.tenantId,
+          status: PaymentStatus.PENDING,
+        },
+        data: {
+          status: PaymentStatus.AUTHORIZED,
+          method: paymentDetails.paymentMethod ?? payment.method,
+          providerReference: paymentDetails.id,
+          metadata: paymentDetails.raw as Prisma.InputJsonObject,
+        },
+      });
     });
   }
 

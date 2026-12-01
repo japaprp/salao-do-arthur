@@ -35,6 +35,7 @@ describe('PaymentsService', () => {
     payment: {
       findFirst: jest.fn(),
       findFirstOrThrow: jest.fn(),
+      findMany: jest.fn(),
     },
     refund: {
       findUnique: jest.fn(),
@@ -481,6 +482,87 @@ describe('PaymentsService', () => {
       }),
     );
     expect(loyaltyService.awardPaidOrder).toHaveBeenCalledWith('tenant-1', 'order-1');
+  });
+
+  it('keeps an authorized payment pending capture without fulfilling the order', async () => {
+    prisma.payment.findFirst.mockResolvedValue(buildPaymentFixture());
+    const raw = { id: 'mp-payment-1', status: 'authorized', status_detail: 'pending_capture' };
+
+    await service.applyProviderPaymentStatus({
+      id: 'mp-payment-1',
+      status: 'authorized',
+      statusDetail: 'pending_capture',
+      externalReference: 'order-1',
+      paymentMethod: PaymentMethod.PIX,
+      raw,
+    });
+
+    expect(transaction.payment.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'payment-1',
+        tenantId: 'tenant-1',
+        status: PaymentStatus.PENDING,
+      },
+      data: {
+        status: PaymentStatus.AUTHORIZED,
+        method: PaymentMethod.PIX,
+        providerReference: 'mp-payment-1',
+        metadata: raw,
+      },
+    });
+    expect(transaction.order.updateMany).not.toHaveBeenCalled();
+    expect(transaction.inventory.updateMany).not.toHaveBeenCalled();
+    expect(loyaltyService.awardPaidOrder).not.toHaveBeenCalled();
+  });
+
+  it('cancels expired authorized provider payments and releases reserved stock', async () => {
+    prisma.payment.findMany.mockResolvedValue([
+      { ...buildPaymentFixture(), providerReference: 'mp-payment-1' },
+    ]);
+    prisma.payment.findFirst.mockResolvedValue(buildPaymentFixture());
+    mercadoPagoProvider.getPayment.mockResolvedValue({
+      id: 'mp-payment-1',
+      status: 'authorized',
+      externalReference: 'order-1',
+      paymentMethod: PaymentMethod.PIX,
+      raw: { id: 'mp-payment-1', status: 'authorized' },
+    });
+    mercadoPagoProvider.cancelPayment.mockResolvedValue({
+      id: 'mp-payment-1',
+      status: 'cancelled',
+      externalReference: 'order-1',
+      raw: { id: 'mp-payment-1', status: 'cancelled' },
+    });
+
+    await service.reconcileExpiredPendingPayments();
+
+    expect(prisma.payment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.AUTHORIZED] },
+        }),
+      }),
+    );
+    expect(mercadoPagoProvider.cancelPayment).toHaveBeenCalledWith('mp-payment-1');
+    expect(transaction.order.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'order-1',
+        tenantId: 'tenant-1',
+        status: OrderStatus.PENDING_PAYMENT,
+      },
+      data: { status: OrderStatus.CANCELLED, cancelledAt: expect.any(Date) },
+    });
+    expect(transaction.inventory.updateMany).toHaveBeenCalledWith({
+      where: {
+        productId: 'product-1',
+        tenantId: 'tenant-1',
+        reservedQty: { gte: 2 },
+      },
+      data: {
+        reservedQty: { decrement: 2 },
+        availableQty: { increment: 2 },
+      },
+    });
   });
 
   it('does not consume stock or award loyalty when another event already settled the order', async () => {
