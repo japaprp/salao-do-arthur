@@ -170,6 +170,21 @@ export class StoreService {
         throw new BadRequestException('Carrinho vazio.');
       }
 
+      const cartClaim = await transaction.cart.updateMany({
+        where: {
+          id: cart.id,
+          tenantId: user.tenantId,
+          userId: user.userId,
+          active: true,
+          checkedOutAt: null,
+          deletedAt: null,
+        },
+        data: { active: false },
+      });
+      if (cartClaim.count !== 1) {
+        throw new BadRequestException('Este carrinho já está sendo processado em outro checkout.');
+      }
+
       for (const item of cart.items) {
         this.assertProductStock(item.product, item.quantity);
       }
