@@ -234,7 +234,7 @@ export class NotificationsService {
   }): Promise<void> {
     if (input.tokens.length === 0) {
       await this.prisma.notification.update({
-        where: { id: input.notificationId },
+        where: { id: input.notificationId, tenantId: input.tenantId },
         data: { status: NotificationStatus.QUEUED },
       });
       return;
@@ -244,7 +244,7 @@ export class NotificationsService {
     if (!firebaseApp) {
       this.logger.warn('Firebase credentials not configured; notification queued only.');
       await this.prisma.notification.update({
-        where: { id: input.notificationId },
+        where: { id: input.notificationId, tenantId: input.tenantId },
         data: { status: NotificationStatus.QUEUED },
       });
       return;
@@ -277,7 +277,7 @@ export class NotificationsService {
       }
 
       await this.prisma.notification.update({
-        where: { id: input.notificationId },
+        where: { id: input.notificationId, tenantId: input.tenantId },
         data: {
           status:
             response.successCount > 0 ? NotificationStatus.SENT : NotificationStatus.FAILED,
@@ -291,7 +291,7 @@ export class NotificationsService {
         }`,
       );
       await this.prisma.notification.update({
-        where: { id: input.notificationId },
+        where: { id: input.notificationId, tenantId: input.tenantId },
         data: { status: NotificationStatus.FAILED },
       });
     }

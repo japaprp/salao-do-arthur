@@ -298,7 +298,7 @@ export class StoreService {
       });
 
       const updatedPayment = await this.prisma.payment.update({
-        where: { id: payment.id },
+        where: { id: payment.id, tenantId: user.tenantId },
         data: {
           metadata: {
             preferenceId: preference.preferenceId,
@@ -308,7 +308,7 @@ export class StoreService {
       });
 
       await this.prisma.cart.update({
-        where: { id: cartId },
+        where: { id: cartId, tenantId: user.tenantId },
         data: { active: false, checkedOutAt: new Date() },
       });
 
