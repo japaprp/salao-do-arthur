@@ -255,7 +255,7 @@ export class PaymentsService {
         select: { id: true, amount: true, status: true, metadata: true },
       });
       if (existingRefund) {
-        const existingMetadata = existingRefund.metadata as Record<string, unknown> | null;
+        const existingMetadata = existingRefund.metadata as unknown as Record<string, unknown> | null;
         if (existingMetadata?.requestFingerprint !== requestFingerprint) {
           throw new BadRequestException(
             'Chave de idempotência já utilizada com dados diferentes ou sem assinatura de requisição verificável.',
