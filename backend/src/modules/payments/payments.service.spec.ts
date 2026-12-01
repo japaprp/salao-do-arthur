@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
+import { createHash } from 'node:crypto';
 import { OrderStatus, PaymentMethod, PaymentStatus, StockMovementType } from '@prisma/client';
 import { PaymentsService } from './payments.service';
 
@@ -83,6 +84,7 @@ describe('PaymentsService', () => {
       id: 'refund-reservation-1',
       amount: 20,
       status: 'reserved',
+      metadata: { requestFingerprint: refundFingerprint(20, 'Solicitação do cliente', false) },
     });
     transaction.refund.updateMany.mockResolvedValue({ count: 1 });
     transaction.inventory.updateMany.mockResolvedValue({ count: 1 });
@@ -220,7 +222,14 @@ describe('PaymentsService', () => {
           idempotencyKey: expect.stringMatching(/^[a-f0-9]{64}$/),
           status: 'reserved',
         }),
-        data: expect.objectContaining({ status: 'approved', amount: 20 }),
+        data: expect.objectContaining({
+          status: 'approved',
+          amount: 20,
+          metadata: expect.objectContaining({
+            requestFingerprint: expect.any(String),
+            providerResponse: expect.any(Object),
+          }),
+        }),
       }),
     );
   });
@@ -240,6 +249,34 @@ describe('PaymentsService', () => {
     )).rejects.toThrow('saldo ainda disponível');
 
     expect(mercadoPagoProvider.refundPayment).not.toHaveBeenCalled();
+  });
+
+  it('rejects reuse of an explicit idempotency key with a different refund payload', async () => {
+    const payment = buildPaymentFixture();
+    payment.status = PaymentStatus.PAID;
+    payment.providerReference = 'mp-payment-1';
+    payment.amount = 100;
+    prisma.payment.findFirst.mockResolvedValue(payment);
+    transaction.refund.findUnique.mockResolvedValue({
+      id: 'refund-existing',
+      amount: 20,
+      status: 'approved',
+      metadata: { requestFingerprint: refundFingerprint(20, 'Solicitação do cliente', false) },
+    });
+
+    await expect(service.refundPayment(
+      { userId: 'owner-1', tenantId: 'tenant-1', role: 'OWNER' } as never,
+      'payment-1',
+      {
+        amount: 30,
+        reason: 'Solicitação do cliente',
+        restockItems: false,
+        idempotencyKey: 'refund-request-123',
+      },
+    )).rejects.toThrow('Chave de idempotência já utilizada');
+
+    expect(mercadoPagoProvider.refundPayment).not.toHaveBeenCalled();
+    expect(transaction.refund.create).not.toHaveBeenCalled();
   });
 
   it('does not mark a payment refunded before the provider approves it', async () => {
@@ -279,6 +316,7 @@ describe('PaymentsService', () => {
       id: 'refund-reservation-1',
       amount: 20,
       status: 'reserved',
+      metadata: { requestFingerprint: refundFingerprint(20, 'Solicitação do cliente', false) },
     });
     mercadoPagoProvider.refundPayment.mockResolvedValue({
       id: 'mp-refund-retried',
@@ -310,7 +348,12 @@ describe('PaymentsService', () => {
     payment.providerReference = 'mp-payment-1';
     payment.amount = 100;
     prisma.payment.findFirst.mockResolvedValue(payment);
-    transaction.refund.findUnique.mockResolvedValue({ id: 'refund-existing', amount: 20, status: 'approved' });
+    transaction.refund.findUnique.mockResolvedValue({
+      id: 'refund-existing',
+      amount: 20,
+      status: 'approved',
+      metadata: { requestFingerprint: refundFingerprint(20, 'Solicitação do cliente', false) },
+    });
     prisma.payment.findFirstOrThrow.mockResolvedValue({ id: 'payment-1' });
 
     await service.refundPayment(
@@ -540,4 +583,15 @@ function buildPaymentFixture() {
       ],
     },
   };
+}
+
+function refundFingerprint(amount: number | null, reason: string, restockItems: boolean): string {
+  return createHash('sha256')
+    .update(JSON.stringify({
+      paymentId: 'payment-1',
+      amount: amount == null ? null : amount.toFixed(2),
+      reason,
+      restockItems,
+    }))
+    .digest('hex');
 }
