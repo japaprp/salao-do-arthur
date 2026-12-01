@@ -125,9 +125,10 @@ if [ "${component}" = "backend" ]; then
   npm ci
   npm run prisma:generate
 
+  # Build before touching the database; a failed build must not leave schema changes behind.
+  npm run build
   npm run preflight:financial-appointment-duplicates
   npm run prisma:migrate:deploy
-  npm run build
   npm prune --omit=dev
 else
   npm ci

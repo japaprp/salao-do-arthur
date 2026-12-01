@@ -1,8 +1,10 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class HealthService {
+  private readonly logger = new Logger(HealthService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   getLiveness() {
@@ -26,13 +28,17 @@ export class HealthService {
         timestamp: new Date().toISOString(),
       };
     } catch (error) {
+      this.logger.error(
+        'Database readiness check failed',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw new ServiceUnavailableException({
         status: 'error',
         mode: 'ready',
         service: 'backend',
         database: 'down',
         timestamp: new Date().toISOString(),
-        message: error instanceof Error ? error.message : 'Database connection failed',
+        message: 'Database unavailable',
       });
     }
   }
