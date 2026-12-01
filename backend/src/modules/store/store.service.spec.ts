@@ -99,6 +99,7 @@ describe('StoreService', () => {
     transaction.cart.updateMany.mockResolvedValue({ count: 1 });
     transaction.$queryRaw.mockResolvedValue([{ id: 'inventory-1', availableQty: 10, reservedQty: 0 }]);
     transaction.order.updateMany.mockResolvedValue({ count: 1 });
+    transaction.payment.updateMany.mockResolvedValue({ count: 1 });
     settingsService.getByTenantId.mockResolvedValue({ enableCheckout: true });
     mercadoPagoProvider.createPreference.mockResolvedValue({
       preferenceId: 'preference-1',
@@ -164,6 +165,53 @@ describe('StoreService', () => {
     });
 
     await expect(service.checkout(user as never, {})).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('cancels the pending order and releases the reservation when Mercado Pago preference creation fails', async () => {
+    transaction.cart.findFirst.mockResolvedValue({
+      id: 'cart-1',
+      items: [
+        {
+          id: 'item-1',
+          productId: 'product-1',
+          quantity: 1,
+          unitPrice: 50,
+          discountAmount: 0,
+          totalAmount: 50,
+          product: {
+            id: 'product-1',
+            name: 'Pomada modeladora',
+            sku: 'POM-001',
+            price: 50,
+            trackInventory: false,
+            inventory: null,
+          },
+        },
+      ],
+    });
+    transaction.order.create.mockResolvedValue({
+      id: 'order-1',
+      number: 'LOJA-TESTE',
+      items: [],
+      payments: [{ id: 'payment-1' }],
+    });
+    transaction.order.findFirst.mockResolvedValue({
+      id: 'order-1',
+      items: [],
+      payments: [],
+    });
+    mercadoPagoProvider.createPreference.mockRejectedValue(new Error('Mercado Pago indisponível'));
+
+    await expect(service.checkout(user as never, {
+      deliveryMethod: DeliveryMethod.PICKUP,
+      paymentMethod: PaymentMethod.PIX,
+    })).rejects.toThrow('Mercado Pago indisponível');
+
+    expect(transaction.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'order-1', status: 'PENDING_PAYMENT' }),
+    }));
+    expect(transaction.payment.updateMany).toHaveBeenCalled();
+    expect(prisma.cart.update).not.toHaveBeenCalled();
   });
 
   it('rejects checkout when the locked inventory row has less stock than the cart snapshot', async () => {
