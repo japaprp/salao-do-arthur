@@ -32,6 +32,9 @@ describe('PaymentsService', () => {
   };
 
   const prisma = {
+    order: {
+      findFirst: jest.fn(),
+    },
     payment: {
       findFirst: jest.fn(),
       findFirstOrThrow: jest.fn(),
@@ -500,6 +503,61 @@ describe('PaymentsService', () => {
       }),
     );
     expect(loyaltyService.awardPaidOrder).toHaveBeenCalledWith('tenant-1', 'order-1');
+  });
+
+  it('does not locally cancel an order while its checkout preference can still be paid', async () => {
+    const payment = {
+      ...buildPaymentFixture(),
+      metadata: { preferenceId: 'pref-1' },
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+    };
+    const order = { ...payment.order, payments: [payment] };
+    prisma.order.findFirst.mockResolvedValue(order);
+
+    await expect(service.cancelPendingOrder(
+      { userId: 'client-1', tenantId: 'tenant-1', role: 'CLIENT' } as never,
+      'order-1',
+    )).rejects.toThrow('O checkout externo ainda pode ser pago.');
+
+    expect(mercadoPagoProvider.cancelPayment).not.toHaveBeenCalled();
+    expect(transaction.order.updateMany).not.toHaveBeenCalled();
+    expect(transaction.inventory.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('settles the order instead of cancelling it if provider cancellation races with approval', async () => {
+    const payment = {
+      ...buildPaymentFixture(),
+      providerReference: 'mp-payment-1',
+    };
+    const pendingOrder = { ...payment.order, payments: [payment] };
+    const paidOrder = { ...pendingOrder, status: OrderStatus.PAID };
+    prisma.order.findFirst
+      .mockResolvedValueOnce(pendingOrder)
+      .mockResolvedValueOnce(paidOrder);
+    prisma.payment.findFirst.mockResolvedValue(payment);
+    mercadoPagoProvider.cancelPayment.mockResolvedValue({
+      id: 'mp-payment-1',
+      status: 'approved',
+      externalReference: 'order-1',
+      paymentMethod: PaymentMethod.PIX,
+      raw: { id: 'mp-payment-1', status: 'approved' },
+    });
+
+    const result = await service.cancelPendingOrder(
+      { userId: 'client-1', tenantId: 'tenant-1', role: 'CLIENT' } as never,
+      'order-1',
+    );
+
+    expect(mercadoPagoProvider.cancelPayment).toHaveBeenCalledWith('mp-payment-1');
+    expect(transaction.order.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'order-1',
+        tenantId: 'tenant-1',
+        status: OrderStatus.PENDING_PAYMENT,
+      },
+      data: { status: OrderStatus.PAID, paidAt: expect.any(Date) },
+    });
+    expect(result.status).toBe(OrderStatus.PAID);
   });
 
   it('keeps an authorized payment pending capture without fulfilling the order', async () => {

@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -183,7 +184,28 @@ export class PaymentsService {
 
     const payment = order.payments[0];
     if (payment?.providerReference) {
-      await this.mercadoPagoProvider.cancelPayment(payment.providerReference);
+      const providerResult = await this.mercadoPagoProvider.cancelPayment(payment.providerReference);
+      await this.applyProviderPaymentStatus(providerResult);
+
+      if (!['approved', 'cancelled', 'rejected', 'refunded', 'charged_back'].includes(providerResult.status)) {
+        throw new ConflictException(
+          'O provedor ainda não confirmou o cancelamento. O pedido e o estoque permanecem reservados.',
+        );
+      }
+
+      return this.getOrderStatus(user, orderId);
+    }
+
+    const metadata = payment?.metadata;
+    const preferenceId =
+      metadata != null && typeof metadata === 'object' && !Array.isArray(metadata)
+        && typeof metadata['preferenceId'] === 'string'
+        ? metadata['preferenceId']
+        : null;
+    if (preferenceId) {
+      throw new ConflictException(
+        'O checkout externo ainda pode ser pago. Aguarde a expiração do link para cancelar o pedido com segurança.',
+      );
     }
 
     await this.cancelOrderAndReleaseReservation(order);
