@@ -14,6 +14,7 @@ describe('StoreService', () => {
       findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       findFirstOrThrow: jest.fn(),
     },
     cartItem: {
@@ -95,6 +96,7 @@ describe('StoreService', () => {
     });
     prisma.payment.update.mockResolvedValue({ id: 'payment-1' });
     prisma.cart.update.mockResolvedValue({ id: 'cart-1' });
+    transaction.cart.updateMany.mockResolvedValue({ count: 1 });
     transaction.$queryRaw.mockResolvedValue([{ id: 'inventory-1', availableQty: 10, reservedQty: 0 }]);
     transaction.order.updateMany.mockResolvedValue({ count: 1 });
     settingsService.getByTenantId.mockResolvedValue({ enableCheckout: true });
@@ -140,6 +142,19 @@ describe('StoreService', () => {
     expect(transaction.cart.findFirst).not.toHaveBeenCalled();
     expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
     providerConfig.MERCADO_PAGO_WEBHOOK_URL = 'https://api.example.test/api/payments/webhooks/mercado-pago';
+  });
+
+  it('rejects a second checkout when another request already claimed the cart', async () => {
+    transaction.cart.findFirst.mockResolvedValue({
+      id: 'cart-1',
+      items: [{ id: 'item-1' }],
+    });
+    transaction.cart.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.checkout(user as never, {})).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(transaction.order.create).not.toHaveBeenCalled();
+    expect(mercadoPagoProvider.createPreference).not.toHaveBeenCalled();
   });
 
   it('rejects checkout when the cart is empty', async () => {
@@ -229,6 +244,17 @@ describe('StoreService', () => {
       paymentMethod: PaymentMethod.PIX,
     });
 
+    expect(transaction.cart.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'cart-1',
+        tenantId: 'tenant-1',
+        userId: 'user-1',
+        active: true,
+        checkedOutAt: null,
+        deletedAt: null,
+      },
+      data: { active: false },
+    });
     expect(transaction.order.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
