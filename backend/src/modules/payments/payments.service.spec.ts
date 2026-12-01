@@ -370,6 +370,42 @@ describe('PaymentsService', () => {
     );
   });
 
+  it('locks inventory before restocking an approved refund and records exact quantities', async () => {
+    const payment = buildPaymentFixture();
+    payment.status = PaymentStatus.PAID;
+    payment.providerReference = 'mp-payment-1';
+    prisma.payment.findFirst.mockResolvedValue(payment);
+    prisma.payment.findFirstOrThrow.mockResolvedValue({ id: 'payment-1' });
+    transaction.$queryRaw.mockResolvedValue([
+      { id: 'inventory-1', availableQty: 8 },
+    ]);
+    mercadoPagoProvider.refundPayment.mockResolvedValue({
+      id: 'mp-refund-approved',
+      status: 'approved',
+      amount: 20,
+      raw: { id: 'mp-refund-approved', status: 'approved' },
+    });
+
+    await service.refundPayment(
+      { userId: 'owner-1', tenantId: 'tenant-1', role: 'OWNER' } as never,
+      'payment-1',
+      { amount: 20, reason: 'Solicitação do cliente', restockItems: true },
+    );
+
+    expect(transaction.$queryRaw).toHaveBeenCalled();
+    expect(transaction.inventory.update).toHaveBeenCalledWith({
+      where: { id: 'inventory-1' },
+      data: { availableQty: 10 },
+    });
+    expect(transaction.stockMovement.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        type: StockMovementType.RETURN,
+        previousQty: 8,
+        newQty: 10,
+      }),
+    }));
+  });
+
   it('does not submit an identical refund request twice', async () => {
     const payment = buildPaymentFixture();
     payment.status = PaymentStatus.PAID;
