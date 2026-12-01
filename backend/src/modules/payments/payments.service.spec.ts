@@ -279,6 +279,34 @@ describe('PaymentsService', () => {
     expect(transaction.refund.create).not.toHaveBeenCalled();
   });
 
+  it('does not treat a previously rejected refund as a successful idempotent replay', async () => {
+    const payment = buildPaymentFixture();
+    payment.status = PaymentStatus.PAID;
+    payment.providerReference = 'mp-payment-1';
+    payment.amount = 100;
+    prisma.payment.findFirst.mockResolvedValue(payment);
+    transaction.refund.findUnique.mockResolvedValue({
+      id: 'refund-rejected',
+      amount: 20,
+      status: 'rejected',
+      metadata: { requestFingerprint: refundFingerprint(20, 'Solicitação do cliente', false) },
+    });
+
+    await expect(service.refundPayment(
+      { userId: 'owner-1', tenantId: 'tenant-1', role: 'OWNER' } as never,
+      'payment-1',
+      {
+        amount: 20,
+        reason: 'Solicitação do cliente',
+        restockItems: false,
+        idempotencyKey: 'refund-request-rejected',
+      },
+    )).rejects.toThrow('O estorno anterior foi recusado');
+
+    expect(mercadoPagoProvider.refundPayment).not.toHaveBeenCalled();
+    expect(transaction.refund.create).not.toHaveBeenCalled();
+  });
+
   it('does not mark a payment refunded before the provider approves it', async () => {
     const payment = buildPaymentFixture();
     payment.status = PaymentStatus.PAID;
