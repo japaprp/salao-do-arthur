@@ -540,6 +540,7 @@ describe('PaymentsService', () => {
       id: 'mp-payment-1',
       status: 'approved',
       externalReference: 'order-1',
+      transactionAmount: 100,
       paymentMethod: PaymentMethod.PIX,
       raw: { id: 'mp-payment-1', status: 'approved' },
     });
@@ -672,6 +673,7 @@ describe('PaymentsService', () => {
       id: 'mp-payment-1',
       status: 'approved',
       externalReference: 'order-1',
+      transactionAmount: 100,
       paymentMethod: PaymentMethod.PIX,
       raw: { id: 'mp-payment-1', status: 'approved' },
     });
