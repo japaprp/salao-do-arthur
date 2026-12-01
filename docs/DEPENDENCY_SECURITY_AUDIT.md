@@ -71,3 +71,22 @@ O Next.js está no runtime de produção do frontend, portanto a vulnerabilidade
 6. Tornar o audit de produção bloqueante antes da liberação de produção.
 
 **Regra de release:** não publicar enquanto vulnerabilidades críticas/altas de runtime permanecerem sem mitigação documentada e aceita.
+
+
+## Atualização de segurança — 2026-11-30 (PR #2)
+
+Os lockfiles de backend e web foram regenerados na branch de hardening. A resolução foi feita com npm install --package-lock-only e npm audit fix --package-lock-only, sem --force e sem executar scripts de instalação.
+
+Atualizações diretas aplicadas:
+- Backend: NestJS Common/Core/Platform Express/Testing 11.2.12; Swagger 11.4.8; Firebase Admin 14.5.1.
+- Backend overrides: Multer 2.5.0; brace-expansion 1.1.21; deepmerge-ts 8.0.2; Effect 3.22.5.
+- Web: Next.js e eslint-config-next 16.4.6; Axios 1.21.1; SWC 16.4.6.
+
+Resultado verificado pelo gate oficial do GitHub Actions:
+- Backend: 0 vulnerabilidades altas e 0 críticas; 3 moderadas.
+- Web: 0 vulnerabilidades altas e 0 críticas; 18 moderadas.
+
+As moderadas restantes estão concentradas em ferramentas de desenvolvimento. No backend, a atualização indicada pelo npm exigiria Nest CLI 12, uma mudança major. Na web, a correção automática indicada exigiria downgrade do Jest 30 para 29.7. Essas mudanças foram deliberadamente adiadas para não introduzir incompatibilidade sem uma migração e validação próprias.
+
+Prisma permanece em 6.19.3. O pipeline confirma geração do client, type-check, lint e build; ainda existe o aviso de depreciação de package.json#prisma. A migração para a próxima major do Prisma é uma tarefa separada, condicionada à identificação do banco real e à validação do driver/adaptador e TLS. Nenhuma atualização major do Prisma foi executada.
+
