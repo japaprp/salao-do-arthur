@@ -14,8 +14,8 @@ import { CurrentUser } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RefreshTokenGuard } from './guards/refresh-token.guard';
 import { AuthenticatedUser } from './types/authenticated-user.type';
-import { REFRESH_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_PATH } from './auth.constants';
 import { isAllowedBrowserOrigin } from '../../common/config/http-security.config';
+import { REFRESH_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_PATH } from './auth.constants';
 
 @ApiTags('auth')
 @Controller('auth')
