@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ClientRegistration from '@/pages/auth/cadastro-cliente';
 import { api } from '@/lib/api/client';
