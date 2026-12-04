@@ -13,3 +13,8 @@ class AuthUser {
   final String tenantId;
   final String? name;
 }
+
+extension BarbershopManagementRole on AuthUser {
+  bool get canManageBarbershop =>
+      const {'OWNER', 'ADMIN', 'MANAGER'}.contains(role.trim().toUpperCase());
+}

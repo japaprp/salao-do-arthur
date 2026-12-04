@@ -427,6 +427,12 @@ model SalonSettings {
   currency                   String    @default("BRL")
   locale                     String    @default("pt-BR")
   appointmentLeadTimeMinutes Int       @default(60)
+  appointmentBookingDepositPercent Int      @default(50)
+  appointmentLateCancellationMinutes Int @default(120)
+  individualCourseTitle              String @default("Curso individual")
+  individualCourseDescription        String? @db.Text
+  individualCoursePriceCents         Int @default(250000)
+  individualCourseVisible            Boolean @default(true)
   cancellationWindowHours    Int       @default(24)
   reminderLeadHours          Json?
   allowWaitlist              Boolean   @default(true)
@@ -641,6 +647,31 @@ model TimeOff {
   approvedBy       User?         @relation("TimeOffApprovedByUser", fields: [approvedByUserId], references: [id])
 
   @@index([tenantId, professionalId, startAt, endAt])
+}
+
+model AppointmentBookingHold {
+  id                      String   @id @default(uuid())
+  tenantId                String
+  userId                  String
+  clientId                String
+  professionalId          String
+  serviceId               String
+  scheduledAt             DateTime
+  endAt                   DateTime
+  durationMinutes         Int
+  servicePriceCents       Int
+  depositCents            Int
+  lateCancellationMinutes Int
+  expiresAt               DateTime
+  checkoutUrl             String?  @db.Text
+  providerPaymentId       String?  @unique
+  appointmentId           String?  @unique
+  reviewReason            String?
+  notes                   String?  @db.Text
+  createdAt               DateTime @default(now())
+
+  @@index([tenantId, professionalId, scheduledAt])
+  @@index([tenantId, userId, expiresAt])
 }
 
 model Appointment {

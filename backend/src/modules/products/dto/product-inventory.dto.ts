@@ -9,6 +9,11 @@ export class ProductInventoryDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  expectedAvailableQty?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
   reorderPoint?: number;
 
   @IsOptional()

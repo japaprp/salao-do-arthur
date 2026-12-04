@@ -1,0 +1,6 @@
+# Copie para key.properties; mantenha o arquivo e a chave fora do Git.
+# Use caminho absoluto, ou relativo a mobile/android. No Windows prefira C:/...
+storeFile=
+storePassword=
+keyAlias=
+keyPassword=

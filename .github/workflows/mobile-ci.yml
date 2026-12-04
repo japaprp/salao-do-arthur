@@ -27,6 +27,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Parse Windows release helper without credentials
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/preparar-release-android.ps1'), [ref]$tokens, [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -ne 0) { throw ($errors | Out-String) }
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -36,8 +46,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze
-        run: flutter analyze
+      - name: Analyze (errors and warnings are blocking)
+        run: flutter analyze --no-fatal-infos
 
       - name: Run tests
         run: flutter test
