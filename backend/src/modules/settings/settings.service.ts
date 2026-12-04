@@ -30,6 +30,11 @@ export class SettingsService {
     });
   }
 
+  async getBookingFee(tenantId: string) {
+    const settings = await this.getByTenantId(tenantId);
+    return { amountInCents: settings.appointmentBookingFeeCents, currency: 'BRL' as const };
+  }
+
   async updateByTenantId(
     tenantId: string,
     updateSalonSettingsDto: UpdateSalonSettingsDto,
@@ -50,6 +55,9 @@ export class SettingsService {
     if (updateSalonSettingsDto.locale !== undefined) payload.locale = updateSalonSettingsDto.locale;
     if (updateSalonSettingsDto.appointmentLeadTimeMinutes !== undefined) {
       payload.appointmentLeadTimeMinutes = updateSalonSettingsDto.appointmentLeadTimeMinutes;
+    }
+    if (updateSalonSettingsDto.appointmentBookingFeeCents !== undefined) {
+      payload.appointmentBookingFeeCents = updateSalonSettingsDto.appointmentBookingFeeCents;
     }
     if (updateSalonSettingsDto.cancellationWindowHours !== undefined) {
       payload.cancellationWindowHours = updateSalonSettingsDto.cancellationWindowHours;

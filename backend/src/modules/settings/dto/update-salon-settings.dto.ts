@@ -1,11 +1,14 @@
 import {
   IsBoolean,
   IsNumber,
+  IsInt,
   IsObject,
   IsOptional,
   IsString,
   IsUrl,
   Min,
+  Max,
+  ValidateIf,
 } from 'class-validator';
 
 export class UpdateSalonSettingsDto {
@@ -49,6 +52,12 @@ export class UpdateSalonSettingsDto {
   @IsNumber()
   @Min(0)
   appointmentLeadTimeMinutes?: number;
+
+  @ValidateIf((_object: object, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  appointmentBookingFeeCents?: number;
 
   @IsOptional()
   @IsNumber()

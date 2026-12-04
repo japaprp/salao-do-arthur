@@ -27,6 +27,13 @@ export class SettingsController {
     return this.settingsService.getByTenantId(user.tenantId);
   }
 
+  @Get('booking-fee')
+  @ApiOperation({ summary: 'Consultar a taxa configurada de agendamento (sem criar cobrança)' })
+  @ApiResponse({ status: 200, description: 'Valor configurado em centavos; não é uma ordem de pagamento' })
+  getBookingFee(@CurrentUser() user: AuthenticatedUser) {
+    return this.settingsService.getBookingFee(user.tenantId);
+  }
+
   @Put('salon')
   @Roles(...MANAGEMENT_ROLES)
   @ApiOperation({ summary: 'Atualizar configurações do salão' })
