@@ -1,77 +1,43 @@
-# Android release checklist
+# Entrega Android · Barbearia do Artur
 
-Estado atual do projeto mobile:
+## Identidade e status
 
-- `applicationId` definido: `com.barbeariadoartur.barbearia_do_artur_mobile`
-- build de `release` ainda usa chave de debug
-- nome exibido do app definido: `Barbearia do Artur`
-- icones e branding ainda estao no padrao gerado pelo Flutter
-- ainda nao existe configuracao de ambiente de producao para API
+- Identificador existente: `com.barbeariadoartur.barbearia_do_artur_mobile`. Não alterar antes de conferir se o app já foi distribuído com esse identificador.
+- Nome Android: Barbearia do Artur.
+- O Gradle não usa mais a chave de debug para release. Os builds de debug continuam funcionando sem chave de produção.
+- **Configuração pronta não significa app assinado.** A chave deve ser fornecida por quem é responsável pela distribuição. Este procedimento não registra chave real nem publica o app.
 
-## Proximo passo imediato
+## 1. Providenciar a assinatura
 
-Fechar a identidade de release Android:
+Em um computador de confiança, copiar `mobile/android/key.properties.example` para `mobile/android/key.properties`. Preencher `storeFile`, `storePassword`, `keyAlias` e `keyPassword`. Use um caminho absoluto para a chave; no Windows, prefira barras `/`, como `C:/Users/.../upload.jks`.
 
-1. definir o `applicationId` final
-2. definir nome publico do app
-3. trocar icones e splash
-4. configurar assinatura de release
+Se já existe release para o mesmo app, conferir a identidade de assinatura antes de criar outra chave. Para distribuição direta, uma atualização deve usar a mesma assinatura do APK já instalado. Com Play App Signing, o AAB é assinado com a chave de upload autorizada pela Play Console; o Google assina o APK distribuído aos usuários com a chave do app.
 
-Sem isso, nao faz sentido gerar pacote para Play Store.
+Se ainda não há chave e a pessoa responsável optar por criar a primeira, seguir a [documentação oficial de release Android do Flutter](https://docs.flutter.dev/deployment/android). Fazer cópia de segurança criptografada e manter acesso sob controle. **Não enviar a chave nem as senhas por chat ou colocá-las no Git.** Os arquivos locais de assinatura são ignorados.
 
-## O que precisa ficar pronto antes do upload
+## 2. Ganhar confiança antes de gerar o arquivo
 
-### 1. Identidade do app
+- Confirmar a URL HTTPS definitiva da API. Não embutir segredos no `--dart-define`.
+- Validar as alterações no banco em ambiente isolado, com backup e restauração comprovados, antes de aplicar migrações reais.
+- Conferir agenda no fuso da barbearia e a conta de produção que recebe o sinal. O app não deve confirmar horário apenas porque voltou da tela de pagamento.
+- Revisar o aviso de cancelamento e a política de privacidade.
+- Conferir ícone, splash, nome e número de versão antes da entrega. Para enviar atualização, usar número de build superior ao anterior.
 
-- ajustar `applicationId` em `android/app/build.gradle.kts`
-- ajustar `android:label` em `android/app/src/main/AndroidManifest.xml`
-- substituir `ic_launcher` por icones finais
-- alinhar package Kotlin se o `applicationId` mudar
+## 3. Gerar e verificar sem publicar automaticamente
 
-### 2. Assinatura e build release
+Na pasta `mobile`, com o Flutter configurado e usando a URL de produção aprovada:
 
-- criar keystore de producao
-- configurar `key.properties`
-- parar de usar `debug` em `buildTypes.release`
-- gerar `AAB` com `flutter build appbundle`
+```sh
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test
+flutter build apk --release --dart-define=API_BASE_URL=https://api.seudominio.com/api
+flutter build appbundle --release --dart-define=API_BASE_URL=https://api.seudominio.com/api
+```
 
-### 3. Ambiente de producao
+- **APK para instalar diretamente:** `build/app/outputs/flutter-apk/app-release.apk`.
+- **AAB para Play Console:** `build/app/outputs/bundle/release/app-release.aab`. AAB não é instalado diretamente.
+- Validar o APK com `apksigner verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk` e comparar o SHA-256 do certificado com o certificado autorizado para esse canal. Para o AAB, usar `jarsigner -verify -verbose -certs build/app/outputs/bundle/release/app-release.aab`; validar a integridade e confirmar que o certificado de upload é o esperado.
+- Instalar somente após autorização, no Android indicado pelo Arthur. Conferir login, gestão simples, consulta da agenda, pagamento do sinal, confirmação e saldo, sem usar agenda ou pagamento de cliente por engano. Se a entrega escolher a Play Store, conferir a conta, a listagem, a política de privacidade, segurança dos dados e permissões antes do envio.
 
-- definir URL real da API
-- separar config de `dev` e `prod`
-- validar CORS e headers do backend para o dominio final
-
-### 4. Politicas e compliance
-
-- politica de privacidade publica
-- formulario de Data safety na Play Console
-- revisar permissoes Android efetivamente usadas
-- revisar coleta de dados, autenticacao e armazenamento local
-
-### 5. Qualidade minima
-
-- fluxo real de cadastro/login
-- fluxo real de agendamento
-- tratamento de erro e loading
-- testes em Android fisico
-- revisao de performance e crash
-
-### 6. Materiais da Play Store
-
-- descricao curta e longa
-- screenshots reais
-- icone 512x512
-- feature graphic
-- classificacao de conteudo
-- faixa etaria e categoria
-
-## Ordem recomendada
-
-1. branding Android e assinatura
-2. integrar auth real com backend
-3. implementar agendamento real
-4. configurar ambiente de producao
-5. gerar AAB
-6. subir em teste interno fechado
-7. corrigir feedback
-8. preparar listagem final da Play Store
+Referência de verificação: [Android apksigner](https://developer.android.com/tools/apksigner).
