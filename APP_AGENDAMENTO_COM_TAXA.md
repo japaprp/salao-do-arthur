@@ -24,3 +24,9 @@ O fluxo atual do app envia o agendamento direto para a API e não exige pagament
 - Concluir API, persistência, vínculo do provedor e telas de espera/retorno no app. Verificar compatibilidade da atualização com agendas existentes e validar backup/restauração antes de alterar a base de produção.
 - Confirmar conta recebedora, regras da agenda local e comportamento no dispositivo que será entregue. Validar assinatura e versão da distribuição real sem colocar segredos ou dados pessoais no Git.
 - Não gerar cobrança real nem publicar esta alteração até a aprovação e a validação do fluxo completo.
+
+## Lojinha e curso no app
+
+- **Loção para barbearia** e **shampoo platinado** são produtos físicos. Adicionar ao catálogo administrado pelo Arthur depois de confirmar preços, estoque e opções/marcas. Até lá, não criar itens compráveis com informações incompletas.
+- **Curso individual: R$ 2.500,00.** Preço apenas do curso, separado do corte de R$ 40,00 e do sinal do agendamento. A aba Curso informa o valor e orienta consultar vagas e datas com a barbearia. Não coloca matrícula no carrinho nem inventa duração, local ou quantidade de vagas.
+- Para ativar matrícula ou pagamento do curso por aplicativo, confirmar a modalidade, a agenda e a forma de matricular e receber. Isso não ativa cobrança online de produtos.

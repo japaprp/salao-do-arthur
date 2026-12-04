@@ -9,6 +9,7 @@ import 'package:barbearia_do_artur_mobile/features/store/application/providers/s
 import 'package:barbearia_do_artur_mobile/features/store/infrastructure/models/store_cart_model.dart';
 import 'package:barbearia_do_artur_mobile/features/store/infrastructure/models/store_order_model.dart';
 import 'package:barbearia_do_artur_mobile/features/store/infrastructure/models/store_product_model.dart';
+import 'package:barbearia_do_artur_mobile/features/store/presentation/widgets/individual_course_offer.dart';
 import 'package:barbearia_do_artur_mobile/shared/design_system/theme/design_tokens.dart';
 import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_gradient_scaffold.dart';
 import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_surface_card.dart';
@@ -65,7 +66,7 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
     final controller = ref.read(storeControllerProvider.notifier);
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: AppGradientScaffold(
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,6 +95,7 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
             AppSurfaceCard(
               padding: const EdgeInsets.all(AppSpacing.xs),
               child: TabBar(
+                isScrollable: true,
                 labelColor: AppColors.primary,
                 unselectedLabelColor: AppColors.textMuted,
                 indicatorSize: TabBarIndicatorSize.tab,
@@ -113,6 +115,10 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
                   const Tab(
                     icon: Icon(Icons.receipt_long_outlined),
                     text: 'Pedidos',
+                  ),
+                  const Tab(
+                    icon: Icon(Icons.school_outlined),
+                    text: 'Curso',
                   ),
                 ],
               ),
@@ -138,6 +144,7 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
                           onCheckout: controller.checkout,
                         ),
                         _OrdersTab(orders: state.orders),
+                        const IndividualCourseOffer(),
                       ],
                     ),
             ),
