@@ -264,7 +264,7 @@ const Login: NextPage = () => {
                 textAlign="center"
                 sx={{ color: 'rgba(255,255,255,0.78)', mb: 3, fontSize: 16 }}
               >
-                Entre com email e senha do Artur para acessar agenda, clientes e lojinha.
+                Entre com seu e-mail e senha para acessar sua conta na barbearia.
               </Typography>
 
               {error ? (
@@ -287,7 +287,7 @@ const Login: NextPage = () => {
                   label="Email"
                   autoComplete="off"
                   autoFocus
-                  placeholder="artur@barbeariadoartur.app"
+                  placeholder="seu@email.com"
                   startIcon={<EmailIcon />}
                   sx={darkInputSx}
                   inputProps={{
@@ -341,7 +341,7 @@ const Login: NextPage = () => {
                   {isLoading ? <Loading size="small" /> : 'Entrar'}
                 </Button>
 
-                <Box display="flex" justifyContent="center">
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="center">
                   <Link
                     component={NextLink}
                     href="/auth/forgot-password"
@@ -350,7 +350,10 @@ const Login: NextPage = () => {
                   >
                     Esqueceu a senha?
                   </Link>
-                </Box>
+                  <Link component={NextLink} href="/auth/cadastro-cliente" variant="body2" sx={{ color: '#D8A847' }}>
+                    Criar conta de cliente
+                  </Link>
+                </Stack>
               </Box>
             </Box>
           </Box>

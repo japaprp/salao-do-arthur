@@ -43,5 +43,8 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      - name: Test web flows
+        run: npm test -- --ci
+
       - name: Build
         run: npm run build
