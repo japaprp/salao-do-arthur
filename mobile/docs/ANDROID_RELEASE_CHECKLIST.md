@@ -5,6 +5,7 @@
 - Identificador existente: `com.barbeariadoartur.barbearia_do_artur_mobile`. Não alterar antes de conferir se o app já foi distribuído com esse identificador.
 - Nome Android: Barbearia do Artur.
 - O Gradle não usa mais a chave de debug para release. Os builds de debug continuam funcionando sem chave de produção.
+- O responsável confirmou que ainda não houve APK ou distribuição anterior: será a primeira assinatura.
 - **Configuração pronta não significa app assinado.** A chave deve ser fornecida por quem é responsável pela distribuição. Este procedimento não registra chave real nem publica o app.
 
 ## 1. Providenciar a assinatura
@@ -14,6 +15,16 @@ Em um computador de confiança, copiar `mobile/android/key.properties.example` p
 Se já existe release para o mesmo app, conferir a identidade de assinatura antes de criar outra chave. Para distribuição direta, uma atualização deve usar a mesma assinatura do APK já instalado. Com Play App Signing, o AAB é assinado com a chave de upload autorizada pela Play Console; o Google assina o APK distribuído aos usuários com a chave do app.
 
 Se ainda não há chave e a pessoa responsável optar por criar a primeira, seguir a [documentação oficial de release Android do Flutter](https://docs.flutter.dev/deployment/android). Fazer cópia de segurança criptografada e manter acesso sob controle. **Não enviar a chave nem as senhas por chat ou colocá-las no Git.** Os arquivos locais de assinatura são ignorados.
+
+### Opção Windows: sem preencher `key.properties`
+
+Na pasta `mobile` da cópia oficial, a pessoa responsável pela parte técnica pode rodar:
+
+```powershell
+.\scripts\preparar-release-android.ps1 -CriarChave -SoPrepararChave
+```
+
+A senha é pedida e confirmada sem aparecer na tela. A chave fica fora do repositório e não pode ser sobrescrita pelo assistente. Faça a cópia privada antes de distribuir qualquer APK. Quando a API estiver aprovada, gere o APK na mesma máquina com `.\scripts\preparar-release-android.ps1 -ApiBaseUrl <URL HTTPS aprovada terminando em /api>`. O comando não publica o app; valide a assinatura conforme a seção 3.
 
 ## 2. Ganhar confiança antes de gerar o arquivo
 

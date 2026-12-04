@@ -17,8 +17,18 @@ if (releaseKeyPropertiesFile.isFile) {
     releaseKeyPropertiesFile.inputStream().use { releaseKeyProperties.load(it) }
 }
 
-fun releaseSigningValue(name: String): String? =
-    releaseKeyProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+val localSigningVariables = mapOf(
+    "storeFile" to "ARTHUR_ANDROID_STORE_FILE",
+    "storePassword" to "ARTHUR_ANDROID_STORE_PASSWORD",
+    "keyAlias" to "ARTHUR_ANDROID_KEY_ALIAS",
+    "keyPassword" to "ARTHUR_ANDROID_KEY_PASSWORD",
+)
+
+fun releaseSigningValue(name: String): String? {
+    val environmentValue = localSigningVariables[name]?.let { System.getenv(it) }
+    return environmentValue?.takeIf { it.isNotBlank() }
+        ?: releaseKeyProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+}
 
 val releaseStoreFile = releaseSigningValue("storeFile")?.let { rootProject.file(it) }
 val verifyReleaseSigning by tasks.registering {
