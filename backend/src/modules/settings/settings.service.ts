@@ -32,7 +32,23 @@ export class SettingsService {
 
   async getBookingFee(tenantId: string) {
     const settings = await this.getByTenantId(tenantId);
-    return { depositPercent: settings.appointmentBookingDepositPercent, currency: 'BRL' as const };
+    return {
+      depositPercent: settings.appointmentBookingDepositPercent,
+      lateCancellationMinutes: settings.appointmentLateCancellationMinutes,
+      currency: 'BRL' as const,
+    };
+  }
+
+  async getClientOffers(tenantId: string) {
+    const settings = await this.getByTenantId(tenantId);
+    return {
+      course: settings.individualCourseVisible ? {
+        title: settings.individualCourseTitle,
+        description: settings.individualCourseDescription,
+        priceInCents: settings.individualCoursePriceCents,
+        currency: 'BRL' as const,
+      } : null,
+    };
   }
 
   async updateByTenantId(
@@ -58,6 +74,21 @@ export class SettingsService {
     }
     if (updateSalonSettingsDto.appointmentBookingDepositPercent !== undefined) {
       payload.appointmentBookingDepositPercent = updateSalonSettingsDto.appointmentBookingDepositPercent;
+    }
+    if (updateSalonSettingsDto.appointmentLateCancellationMinutes !== undefined) {
+      payload.appointmentLateCancellationMinutes = updateSalonSettingsDto.appointmentLateCancellationMinutes;
+    }
+    if (updateSalonSettingsDto.individualCourseTitle !== undefined) {
+      payload.individualCourseTitle = updateSalonSettingsDto.individualCourseTitle.trim();
+    }
+    if (updateSalonSettingsDto.individualCourseDescription !== undefined) {
+      payload.individualCourseDescription = updateSalonSettingsDto.individualCourseDescription.trim() || null;
+    }
+    if (updateSalonSettingsDto.individualCoursePriceCents !== undefined) {
+      payload.individualCoursePriceCents = updateSalonSettingsDto.individualCoursePriceCents;
+    }
+    if (updateSalonSettingsDto.individualCourseVisible !== undefined) {
+      payload.individualCourseVisible = updateSalonSettingsDto.individualCourseVisible;
     }
     if (updateSalonSettingsDto.cancellationWindowHours !== undefined) {
       payload.cancellationWindowHours = updateSalonSettingsDto.cancellationWindowHours;

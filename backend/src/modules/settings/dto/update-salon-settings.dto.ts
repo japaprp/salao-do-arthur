@@ -8,6 +8,8 @@ import {
   IsUrl,
   Min,
   Max,
+  MaxLength,
+  Matches,
   ValidateIf,
 } from 'class-validator';
 
@@ -58,6 +60,33 @@ export class UpdateSalonSettingsDto {
   @Min(1)
   @Max(100)
   appointmentBookingDepositPercent?: number;
+
+  @ValidateIf((_object: object, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(10080)
+  appointmentLateCancellationMinutes?: number;
+
+  @ValidateIf((_object: object, value: unknown) => value !== undefined)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(120)
+  individualCourseTitle?: string;
+
+  @ValidateIf((_object: object, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(1000)
+  individualCourseDescription?: string;
+
+  @ValidateIf((_object: object, value: unknown) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  individualCoursePriceCents?: number;
+
+  @ValidateIf((_object: object, value: unknown) => value !== undefined)
+  @IsBoolean()
+  individualCourseVisible?: boolean;
 
   @IsOptional()
   @IsNumber()

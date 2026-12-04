@@ -63,5 +63,7 @@ describe('Sinal abatido e prazo de cancelamento', () => {
     expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T12:00:00Z'))).toBe('LATE');
     expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T13:59:00Z'))).toBe('LATE');
     expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T14:01:00Z'))).toBe('REVIEW');
+    expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T12:59:00Z'), 60)).toBe('IN_ADVANCE');
+    expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T13:00:00Z'), 60)).toBe('LATE');
   });
 });

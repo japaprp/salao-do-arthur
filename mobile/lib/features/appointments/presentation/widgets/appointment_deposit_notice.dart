@@ -7,10 +7,12 @@ class AppointmentDepositNotice extends StatelessWidget {
     super.key,
     required this.depositInCents,
     required this.balanceInCents,
+    required this.lateCancellationMinutes,
   });
 
   final int depositInCents;
   final int balanceInCents;
+  final int lateCancellationMinutes;
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +26,11 @@ class AppointmentDepositNotice extends StatelessWidget {
         Text('Sinal para confirmar: $deposit'),
         Text('Saldo no atendimento: $balance'),
         const SizedBox(height: 8),
-        const Text(
-          'Se cancelar faltando 2 horas ou menos, o sinal não será devolvido, '
-          'ressalvados os direitos do consumidor.',
-        ),
+        if (lateCancellationMinutes > 0)
+          Text(
+            'Se cancelar faltando $lateCancellationMinutes minutos ou menos, '
+            'o sinal não será devolvido, ressalvados os direitos do consumidor.',
+          ),
       ],
     );
   }

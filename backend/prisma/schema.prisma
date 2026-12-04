@@ -428,6 +428,11 @@ model SalonSettings {
   locale                     String    @default("pt-BR")
   appointmentLeadTimeMinutes Int       @default(60)
   appointmentBookingDepositPercent Int      @default(50)
+  appointmentLateCancellationMinutes Int @default(120)
+  individualCourseTitle              String @default("Curso individual")
+  individualCourseDescription        String? @db.Text
+  individualCoursePriceCents         Int @default(250000)
+  individualCourseVisible            Boolean @default(true)
   cancellationWindowHours    Int       @default(24)
   reminderLeadHours          Json?
   allowWaitlist              Boolean   @default(true)

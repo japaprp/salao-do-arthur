@@ -34,6 +34,12 @@ export class SettingsController {
     return this.settingsService.getBookingFee(user.tenantId);
   }
 
+  @Get('client-offers')
+  @ApiOperation({ summary: 'Consultar as ofertas publicadas pela própria barbearia' })
+  getClientOffers(@CurrentUser() user: AuthenticatedUser) {
+    return this.settingsService.getClientOffers(user.tenantId);
+  }
+
   @Put('salon')
   @Roles(...MANAGEMENT_ROLES)
   @ApiOperation({ summary: 'Atualizar configurações do salão' })

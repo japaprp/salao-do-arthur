@@ -30,3 +30,9 @@ O fluxo atual do app envia o agendamento direto para a API e não exige pagament
 - **Loção para barbearia** e **shampoo platinado** são produtos físicos. Adicionar ao catálogo administrado pelo Arthur depois de confirmar preços, estoque e opções/marcas. Até lá, não criar itens compráveis com informações incompletas.
 - **Curso individual: R$ 2.500,00.** Preço apenas do curso, separado do corte de R$ 40,00 e do sinal do agendamento. A aba Curso informa o valor e orienta consultar vagas e datas com a barbearia. Não coloca matrícula no carrinho nem inventa duração, local ou quantidade de vagas.
 - Para ativar matrícula ou pagamento do curso por aplicativo, confirmar a modalidade, a agenda e a forma de matricular e receber. Isso não ativa cobrança online de produtos.
+
+## Gestão pelo app
+
+No início, **Gestão da barbearia** aparece apenas para proprietário, administrador e gerente. A API continua exigindo as mesmas permissões. No app, Arthur poderá alterar sinal, janela de cancelamento, título/descrição/preço/visibilidade do curso, além de cadastrar ou editar serviços e produtos. Preços e estoque dos produtos são informados por ele; novos itens começam indisponíveis para compra até serem ativados. A aba Curso lê os dados configurados no servidor e não inventa preço se a configuração não estiver disponível.
+
+Os valores iniciais de referência são 50%, 120 minutos e R$ 2.500 de curso, todos editáveis. O preço de corte segue a lista de serviços (o exemplo de R$ 40 não substitui preços já registrados). Esta mudança não liga cobranças, retenção, estorno ou publicação na loja de apps. A migração de colunas deve ser validada antes de qualquer mudança na base real.

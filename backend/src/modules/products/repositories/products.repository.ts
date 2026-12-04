@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { Prisma, StockMovementType } from '@prisma/client';
 import { ProductInventoryDto } from '../dto/product-inventory.dto';
@@ -117,6 +117,9 @@ export class ProductsRepository {
 
       if (trackInventory && inventoryDto) {
         const previousQty = existing.inventory?.availableQty ?? 0;
+        if (inventoryDto.expectedAvailableQty !== undefined && inventoryDto.expectedAvailableQty !== previousQty) {
+          throw new ConflictException('O estoque mudou. Atualize antes de gravar o ajuste.');
+        }
         const nextQty = inventoryDto.availableQty ?? previousQty;
         const inventoryData = {
           availableQty: nextQty,
@@ -124,7 +127,18 @@ export class ProductsRepository {
           safetyStock: inventoryDto.safetyStock ?? existing.inventory?.safetyStock ?? 0,
         };
 
-        const inventory = existing.inventory
+        if (existing.inventory && inventoryDto.expectedAvailableQty !== undefined) {
+          const changed = await transaction.inventory.updateMany({
+            where: { id: existing.inventory.id, tenantId, availableQty: inventoryDto.expectedAvailableQty },
+            data: inventoryData,
+          });
+          if (!changed.count) {
+            throw new ConflictException('O estoque mudou. Atualize antes de gravar o ajuste.');
+          }
+        }
+        const inventory = existing.inventory && inventoryDto.expectedAvailableQty !== undefined
+          ? { id: existing.inventory.id }
+          : existing.inventory
           ? await transaction.inventory.update({
               where: { id: existing.inventory.id },
               data: inventoryData,

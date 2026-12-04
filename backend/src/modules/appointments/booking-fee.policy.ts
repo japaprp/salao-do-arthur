@@ -76,9 +76,16 @@ export function quoteBookingDeposit(
   return { servicePriceInCents, depositInCents, balanceInCents: servicePriceInCents - depositInCents };
 }
 
-export function classifyCustomerCancellation(scheduledAt: Date, cancelledAt: Date) {
+export function classifyCustomerCancellation(
+  scheduledAt: Date,
+  cancelledAt: Date,
+  lateCancellationMinutes = LATE_CANCELLATION_WINDOW_MINUTES,
+) {
+  if (!Number.isInteger(lateCancellationMinutes) || lateCancellationMinutes < 0) {
+    return 'REVIEW' as const;
+  }
   const minutesRemaining = (scheduledAt.getTime() - cancelledAt.getTime()) / 60000;
   if (!Number.isFinite(minutesRemaining) || minutesRemaining < 0) return 'REVIEW' as const;
   // Classificação para aviso/conciliação; não decide ou executa estorno.
-  return minutesRemaining <= LATE_CANCELLATION_WINDOW_MINUTES ? 'LATE' as const : 'IN_ADVANCE' as const;
+  return minutesRemaining <= lateCancellationMinutes ? 'LATE' as const : 'IN_ADVANCE' as const;
 }
