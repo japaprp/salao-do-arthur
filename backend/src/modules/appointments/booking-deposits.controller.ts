@@ -35,6 +35,12 @@ export class BookingDepositsController {
     return this.deposits.start(user, dto);
   }
 
+  @Post(':id/checkout')
+  @UseGuards(JwtAuthGuard)
+  resume(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.deposits.resume(user, id);
+  }
+
   @Post('webhook')
   @HttpCode(200)
   webhook(@Body() body: Record<string, unknown>, @Headers() headers: Record<string, string | string[] | undefined>,

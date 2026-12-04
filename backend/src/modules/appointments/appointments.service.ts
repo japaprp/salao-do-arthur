@@ -238,6 +238,15 @@ export class AppointmentsService {
       tenantId,
     );
 
+    if (process.env.BOOKING_DEPOSITS_ENABLED === 'true') {
+      const professionals = await this.professionalsService.findAvailableForService(
+        createSelfAppointmentDto.serviceId, tenantId,
+      );
+      if (!professionals.some(item => item.id === createSelfAppointmentDto.professionalId)) {
+        throw new BadRequestException('Profissional não disponível para este serviço.');
+      }
+    }
+
     const isAvailable = await this.isProfessionalAvailable(
       createSelfAppointmentDto.professionalId,
       scheduledAt,

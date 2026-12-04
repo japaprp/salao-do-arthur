@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:barbearia_do_artur_mobile/app/navigation/app_route.dart';
 import 'package:barbearia_do_artur_mobile/features/auth/application/providers/auth_providers.dart';
 import 'package:barbearia_do_artur_mobile/features/auth/domain/entities/auth_user.dart';
+import 'package:barbearia_do_artur_mobile/features/management/presentation/today_agenda_screen.dart';
 import 'package:barbearia_do_artur_mobile/features/home/presentation/widgets/beauty_membership_card.dart';
 import 'package:barbearia_do_artur_mobile/features/home/presentation/widgets/home_section_header.dart';
 import 'package:barbearia_do_artur_mobile/features/home/presentation/widgets/home_welcome_card.dart';
@@ -19,6 +20,7 @@ class ClientHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authFlowControllerProvider).session;
+    if (session?.user.canManageBarbershop == true) return const TodayAgendaScreen();
     final userName = session?.user.name ?? 'Cliente';
     final userEmail = session?.user.email ?? 'cliente@barbeariadoartur.app';
 
@@ -59,13 +61,6 @@ class ClientHomeScreen extends ConsumerWidget {
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.md,
               children: [
-                if (session?.user.canManageBarbershop == true)
-                  QuickActionTile(
-                    icon: Icons.tune,
-                    title: 'Gestão da barbearia',
-                    description: 'Edite agenda, serviços, produtos e curso.',
-                    onTap: () => context.go(AppRoute.management),
-                  ),
                 QuickActionTile(
                   icon: Icons.calendar_month_rounded,
                   title: 'Agendar horário',

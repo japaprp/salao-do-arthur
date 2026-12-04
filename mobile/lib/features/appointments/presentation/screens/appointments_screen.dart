@@ -7,7 +7,7 @@ import 'package:barbearia_do_artur_mobile/features/appointments/domain/entities/
 import 'package:barbearia_do_artur_mobile/features/appointments/domain/entities/appointment_service_option.dart';
 import 'package:barbearia_do_artur_mobile/features/appointments/domain/entities/appointment_slot_option.dart';
 import 'package:barbearia_do_artur_mobile/features/appointments/domain/entities/client_appointment.dart';
-import 'package:barbearia_do_artur_mobile/features/appointments/domain/entities/create_client_appointment_command.dart';
+import 'package:barbearia_do_artur_mobile/features/appointments/presentation/widgets/booking_deposit_action.dart';
 import 'package:barbearia_do_artur_mobile/features/appointments/presentation/widgets/appointment_booking_summary_card.dart';
 import 'package:barbearia_do_artur_mobile/features/appointments/presentation/widgets/appointment_slot_chip.dart';
 import 'package:barbearia_do_artur_mobile/features/appointments/presentation/widgets/client_appointment_card.dart';
@@ -15,9 +15,7 @@ import 'package:barbearia_do_artur_mobile/shared/design_system/theme/design_toke
 import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_feedback_banner.dart';
 import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_gradient_scaffold.dart';
 import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_logo.dart';
-import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_primary_button.dart';
 import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_surface_card.dart';
-import 'package:barbearia_do_artur_mobile/shared/design_system/widgets/app_text_field.dart';
 
 class AppointmentsScreen extends ConsumerStatefulWidget {
   const AppointmentsScreen({super.key});
@@ -27,7 +25,6 @@ class AppointmentsScreen extends ConsumerStatefulWidget {
 }
 
 class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
-  late final TextEditingController _notesController;
   String? _selectedProfessionalId;
   DateTime? _selectedDate;
   AppointmentSlotOption? _selectedSlot;
@@ -35,16 +32,9 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
   @override
   void initState() {
     super.initState();
-    _notesController = TextEditingController();
     Future.microtask(
       () => ref.read(appointmentsControllerProvider.notifier).loadInitialData(),
     );
-  }
-
-  @override
-  void dispose() {
-    _notesController.dispose();
-    super.dispose();
   }
 
   @override
@@ -56,7 +46,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
       state.selectedServiceId,
     );
     final selectedProfessional = _findSelectedProfessional(state.professionals);
-    final bookingStep = _bookingStep(selectedService);
+    final bookingStep = _bookingStep(selectedService, selectedProfessional);
 
     return AppGradientScaffold(
       body: SingleChildScrollView(
@@ -64,7 +54,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const AppLogo(
-              subtitle: 'Cliente agenda e Artur confirma',
+              subtitle: 'Seu horário é confirmado após o sinal',
             ),
             const SizedBox(height: AppSpacing.xl),
             Text(
@@ -73,7 +63,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Escolha serviço, profissional, data e horário. O Artur pode confirmar como está ou ajustar se precisar.',
+              'Escolha um serviço e um horário. O app confirma assim que o sinal for aprovado.',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: AppColors.textMuted,
                   ),
@@ -138,8 +128,8 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                     DropdownButtonFormField<String>(
-                      key: ValueKey(_selectedProfessionalId),
-                      initialValue: _selectedProfessionalId,
+                      key: ValueKey(selectedProfessional?.id),
+                      initialValue: selectedProfessional?.id,
                       decoration: InputDecoration(
                         labelText: state.isLoadingProfessionals
                             ? 'Profissional (carregando...)'
@@ -241,29 +231,17 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                             .toList(growable: false),
                       ),
                     const SizedBox(height: AppSpacing.md),
-                    AppTextField(
-                      controller: _notesController,
-                      label: 'Observações para o Artur',
-                      hintText: 'Ex: quero ir antes se abrir horário vago',
-                    ),
-                    const SizedBox(height: AppSpacing.md),
                     AppointmentBookingSummaryCard(
                       service: selectedService,
                       professional: selectedProfessional,
                       scheduledAt: _selectedSlot?.startAt,
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    AppPrimaryButton(
-                      label: 'Confirmar agendamento',
-                      isLoading: state.isSubmitting,
-                      onPressed:
-                          _canSubmit(selectedService, selectedProfessional)
-                              ? () => _submitBooking(
-                                    controller: controller,
-                                    selectedService: selectedService!,
-                                    selectedProfessional: selectedProfessional!,
-                                  )
-                              : null,
+                    BookingDepositAction(
+                      service: selectedService,
+                      professionalId: selectedProfessional?.id,
+                      scheduledAt: _selectedSlot?.startAt,
+                      onConfirmed: controller.loadInitialData,
                     ),
                   ],
                 ],
@@ -329,7 +307,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     List<AppointmentProfessionalOption> professionals,
   ) {
     if (_selectedProfessionalId == null) {
-      return null;
+      return professionals.length == 1 ? professionals.single : null;
     }
 
     for (final professional in professionals) {
@@ -341,19 +319,12 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     return null;
   }
 
-  bool _canSubmit(
-    AppointmentServiceOption? service,
-    AppointmentProfessionalOption? professional,
-  ) {
-    return service != null && professional != null && _selectedSlot != null;
-  }
-
-  int _bookingStep(AppointmentServiceOption? service) {
+  int _bookingStep(AppointmentServiceOption? service, AppointmentProfessionalOption? professional) {
     if (service == null) {
       return 0;
     }
 
-    if (_selectedProfessionalId == null) {
+    if (professional == null) {
       return 1;
     }
 
@@ -362,41 +333,6 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     }
 
     return 3;
-  }
-
-  Future<void> _submitBooking({
-    required AppointmentsController controller,
-    required AppointmentServiceOption selectedService,
-    required AppointmentProfessionalOption selectedProfessional,
-  }) async {
-    final success = await controller.book(
-      CreateClientAppointmentCommand(
-        serviceId: selectedService.id,
-        professionalId: selectedProfessional.id,
-        scheduledAt: _selectedSlot!.startAt,
-        notes: _notesController.text.trim().isEmpty
-            ? null
-            : _notesController.text.trim(),
-      ),
-    );
-    if (!success) {
-      return;
-    }
-
-    setState(() {
-      _notesController.clear();
-      _selectedSlot = null;
-    });
-
-    if (_selectedDate == null) {
-      return;
-    }
-
-    await controller.loadAvailableSlots(
-      serviceId: selectedService.id,
-      professionalId: selectedProfessional.id,
-      date: _selectedDate!,
-    );
   }
 
   Future<void> _selectDate({
@@ -426,16 +362,17 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
       _selectedSlot = null;
     });
 
-    if (selectedService == null ||
-        _selectedProfessionalId == null ||
-        _selectedDate == null) {
+    final professional = _findSelectedProfessional(
+      ref.read(appointmentsControllerProvider).professionals,
+    );
+    if (selectedService == null || professional == null || _selectedDate == null) {
       controller.clearAvailableSlots();
       return;
     }
 
     await controller.loadAvailableSlots(
       serviceId: selectedService.id,
-      professionalId: _selectedProfessionalId!,
+      professionalId: professional.id,
       date: _selectedDate!,
     );
   }

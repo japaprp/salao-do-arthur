@@ -62,11 +62,24 @@ export class BookingDepositsService {
       expiresAt: new Date(now + RESERVATION_MINUTES * 60_000), notes: prepared.notes,
     });
 
+    return this.ensureCheckout(user, hold, webhook);
+  }
+
+  async resume(user: AuthenticatedUser, id: string) {
+    const webhook = this.getWebhookUrl();
+    if (!webhook) throw new ServiceUnavailableException('Pagamento de sinal indisponível.');
+    const hold = await this.repository.findClientBookingHold(user.tenantId, user.userId, id);
+    if (!hold) throw new NotFoundException('Reserva não encontrada.');
+    if (hold.expiresAt <= new Date() || hold.appointmentId || hold.reviewReason) return this.present(hold);
+    return this.ensureCheckout(user, hold, webhook);
+  }
+
+  private async ensureCheckout(user: AuthenticatedUser, hold: AppointmentBookingHold, webhook: string) {
     if (hold.checkoutUrl) return this.present(hold);
     const preference = await this.provider.createPreference({
       orderId: `booking-${hold.id}`, orderNumber: hold.id, payerEmail: user.email,
       expiresAt: hold.expiresAt, bookingWebhookUrl: webhook,
-      items: [{ id: prepared.serviceId, title: `Sinal: ${prepared.serviceName}`, quantity: 1,
+      items: [{ id: hold.serviceId, title: 'Sinal do agendamento', quantity: 1,
         unitPrice: hold.depositCents / 100 }],
     });
     const url = this.productionCheckoutUrl(preference.checkoutUrl);
