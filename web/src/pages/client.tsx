@@ -6,6 +6,7 @@ import EventAvailableIcon from '@mui/icons-material/EventAvailable';
 import LogoutIcon from '@mui/icons-material/Logout';
 import ShoppingBagIcon from '@mui/icons-material/ShoppingBag';
 import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
+import { ClientAppointmentBooking } from '@/components/appointments/ClientAppointmentBooking';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { useMyAppointments } from '@/hooks/useAppointments';
 import { useAuth } from '@/hooks/useAuth';
@@ -19,7 +20,7 @@ import {
 
 const ClientHome: NextPage = () => {
   const { logout, user } = useAuth();
-  const { data: appointments = [], isLoading: isLoadingAppointments } = useMyAppointments();
+  const { data: appointments = [], isLoading: isLoadingAppointments, isError: hasAppointmentError } = useMyAppointments();
   const { data: products = [], isLoading: isLoadingProducts } = useStorefrontProducts();
   const { data: orders = [], isLoading: isLoadingOrders } = useMyStoreOrders();
 
@@ -85,7 +86,10 @@ const ClientHome: NextPage = () => {
               title="Meus agendamentos"
               subtitle="Horarios vinculados ao seu cadastro"
             />
-            {isLoadingAppointments ? (
+            <ClientAppointmentBooking />
+            {hasAppointmentError ? (
+              <Typography color="error">Não foi possível carregar seus agendamentos.</Typography>
+            ) : isLoadingAppointments ? (
               <Typography color="text.secondary">Carregando agendamentos...</Typography>
             ) : appointments.length === 0 ? (
               <Typography color="text.secondary">Nenhum horario agendado nesta conta.</Typography>
