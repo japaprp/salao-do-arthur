@@ -56,8 +56,8 @@ export class UpdateSalonSettingsDto {
   @ValidateIf((_object: object, value: unknown) => value !== undefined)
   @IsInt()
   @Min(1)
-  @Max(2147483647)
-  appointmentBookingFeeCents?: number;
+  @Max(100)
+  appointmentBookingDepositPercent?: number;
 
   @IsOptional()
   @IsNumber()

@@ -32,7 +32,7 @@ export class SettingsService {
 
   async getBookingFee(tenantId: string) {
     const settings = await this.getByTenantId(tenantId);
-    return { amountInCents: settings.appointmentBookingFeeCents, currency: 'BRL' as const };
+    return { depositPercent: settings.appointmentBookingDepositPercent, currency: 'BRL' as const };
   }
 
   async updateByTenantId(
@@ -56,8 +56,8 @@ export class SettingsService {
     if (updateSalonSettingsDto.appointmentLeadTimeMinutes !== undefined) {
       payload.appointmentLeadTimeMinutes = updateSalonSettingsDto.appointmentLeadTimeMinutes;
     }
-    if (updateSalonSettingsDto.appointmentBookingFeeCents !== undefined) {
-      payload.appointmentBookingFeeCents = updateSalonSettingsDto.appointmentBookingFeeCents;
+    if (updateSalonSettingsDto.appointmentBookingDepositPercent !== undefined) {
+      payload.appointmentBookingDepositPercent = updateSalonSettingsDto.appointmentBookingDepositPercent;
     }
     if (updateSalonSettingsDto.cancellationWindowHours !== undefined) {
       payload.cancellationWindowHours = updateSalonSettingsDto.cancellationWindowHours;

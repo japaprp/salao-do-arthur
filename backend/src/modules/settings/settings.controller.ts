@@ -29,7 +29,7 @@ export class SettingsController {
 
   @Get('booking-fee')
   @ApiOperation({ summary: 'Consultar a taxa configurada de agendamento (sem criar cobrança)' })
-  @ApiResponse({ status: 200, description: 'Valor configurado em centavos; não é uma ordem de pagamento' })
+  @ApiResponse({ status: 200, description: 'Percentual configurado do sinal; não cria cobrança' })
   getBookingFee(@CurrentUser() user: AuthenticatedUser) {
     return this.settingsService.getBookingFee(user.tenantId);
   }

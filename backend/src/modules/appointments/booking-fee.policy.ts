@@ -57,3 +57,28 @@ export function decideBookingFee(
 
   return { action: 'CONFIRM', paymentId: payment.id };
 }
+
+export const DEFAULT_BOOKING_DEPOSIT_PERCENT = 50;
+export const LATE_CANCELLATION_WINDOW_MINUTES = 120;
+
+export function quoteBookingDeposit(
+  servicePriceInCents: number,
+  depositPercent = DEFAULT_BOOKING_DEPOSIT_PERCENT,
+) {
+  if (!Number.isSafeInteger(servicePriceInCents) || servicePriceInCents <= 0
+    || !Number.isInteger(depositPercent) || depositPercent < 1 || depositPercent > 100) {
+    throw new RangeError('Preço ou percentual de sinal inválido.');
+  }
+  const whole = Math.floor(servicePriceInCents / 100) * depositPercent;
+  const fraction = Math.round(((servicePriceInCents % 100) * depositPercent) / 100);
+  const depositInCents = whole + fraction;
+  if (depositInCents === 0) throw new RangeError('Sinal é inferior a um centavo.');
+  return { servicePriceInCents, depositInCents, balanceInCents: servicePriceInCents - depositInCents };
+}
+
+export function classifyCustomerCancellation(scheduledAt: Date, cancelledAt: Date) {
+  const minutesRemaining = (scheduledAt.getTime() - cancelledAt.getTime()) / 60000;
+  if (!Number.isFinite(minutesRemaining) || minutesRemaining < 0) return 'REVIEW' as const;
+  // Classificação para aviso/conciliação; não decide ou executa estorno.
+  return minutesRemaining <= LATE_CANCELLATION_WINDOW_MINUTES ? 'LATE' as const : 'IN_ADVANCE' as const;
+}

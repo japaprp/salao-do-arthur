@@ -427,7 +427,7 @@ model SalonSettings {
   currency                   String    @default("BRL")
   locale                     String    @default("pt-BR")
   appointmentLeadTimeMinutes Int       @default(60)
-  appointmentBookingFeeCents Int      @default(2000)
+  appointmentBookingDepositPercent Int      @default(50)
   cancellationWindowHours    Int       @default(24)
   reminderLeadHours          Json?
   allowWaitlist              Boolean   @default(true)

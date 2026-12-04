@@ -1,4 +1,4 @@
-import { BookingFeeHold, decideBookingFee, VerifiedBookingFeePayment } from './booking-fee.policy';
+import { BookingFeeHold, decideBookingFee, VerifiedBookingFeePayment, quoteBookingDeposit, classifyCustomerCancellation } from './booking-fee.policy';
 
 const observedAt = new Date('2030-05-01T12:00:00Z');
 // Quantia fictícia para QA; preço comercial será configurado pela barbearia.
@@ -41,5 +41,27 @@ describe('Política de confirmação da taxa de agendamento', () => {
       .toEqual({ action: 'REVIEW_PAYMENT', reason: 'SECOND_PAYMENT' });
     expect(decideBookingFee(confirmed, { ...approved, status: 'refunded' }, observedAt))
       .toEqual({ action: 'REVIEW_PAYMENT', reason: 'PAYMENT_REVERSED' });
+  });
+});
+
+describe('Sinal abatido e prazo de cancelamento', () => {
+  it('divide o corte de R$ 40 em R$ 20 de sinal e R$ 20 no atendimento', () => {
+    expect(quoteBookingDeposit(4000)).toEqual({
+      servicePriceInCents: 4000, depositInCents: 2000, balanceInCents: 2000,
+    });
+    expect(quoteBookingDeposit(6000).depositInCents).toBe(3000);
+    expect(quoteBookingDeposit(4000, 25).balanceInCents).toBe(3000);
+    expect(quoteBookingDeposit(4001)).toEqual({
+      servicePriceInCents: 4001, depositInCents: 2001, balanceInCents: 2000,
+    });
+    expect(() => quoteBookingDeposit(4000, 101)).toThrow();
+  });
+
+  it('considera duas horas exatas ou menos como cancelamento tardio', () => {
+    const scheduled = new Date('2030-05-01T14:00:00Z');
+    expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T11:59:59Z'))).toBe('IN_ADVANCE');
+    expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T12:00:00Z'))).toBe('LATE');
+    expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T13:59:00Z'))).toBe('LATE');
+    expect(classifyCustomerCancellation(scheduled, new Date('2030-05-01T14:01:00Z'))).toBe('REVIEW');
   });
 });

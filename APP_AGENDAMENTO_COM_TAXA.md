@@ -4,9 +4,11 @@
 
 O cliente agenda no aplicativo, não no site. Não publicar o PR da área web de clientes como parte desta entrega. O painel interno existente não faz parte dessa mudança. A taxa de reserva é separada do checkout da lojinha; uma compra na lojinha não confirma um horário.
 
-O fluxo atual do app envia o agendamento direto para a API e não exige pagamento. A aprovação de pedidos da lojinha não está ligada ao agendamento. Este PR contém a configuração editável da taxa e uma política de confirmação testável. Ainda não liga a regra ao fluxo publicado ou cria cobrança.
+O fluxo atual do app envia o agendamento direto para a API e não exige pagamento. A aprovação de pedidos da lojinha não está ligada ao agendamento. Este PR contém configuração do percentual, cálculo do sinal e aviso reutilizável. Ainda não liga a regra ao fluxo publicado ou cria cobrança.
 
-**Configuração inicial:** taxa de R$ 20,00 (2.000 centavos), com um corte de R$ 40,00 como exemplo. O valor pode ser ajustado por quem tem acesso de gestão (`PUT /settings/salon`, campo `appointmentBookingFeeCents`). A consulta autenticada `GET /settings/booking-fee` não inicia pagamento. A forma de exibir o saldo no dia está pendente: se abater, saldo de R$ 20,00; se for cobrada à parte, o corte continua R$ 40,00, total R$ 60,00. Nenhuma das políticas foi presumida.
+**Política comercial:** cobrar sinal de 50% ao agendar e abater esse valor do preço do serviço. Exemplo: corte de R$ 40,00 com R$ 20,00 agora e R$ 20,00 no atendimento. Em centavos ímpares, arredondar o sinal para o centavo mais próximo e calcular o saldo por diferença. O percentual pode ser ajustado por quem tem acesso de gestão, pelo campo `appointmentBookingDepositPercent` em `PUT /settings/salon`.
+
+**Aviso para exibir antes do pagamento:** “Seu horário é confirmado após o pagamento do sinal. Em caso de cancelamento faltando 2 horas ou menos, o sinal não será devolvido, ressalvados os direitos do consumidor.” Não confundir a classificação operacional com autorização para reter automaticamente. Validar a regra de cancelamento e os direitos aplicáveis no app antes de ativar cobranças, conforme o [Código de Defesa do Consumidor, art. 49](https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm).
 
 ## Fluxo proposto
 
@@ -18,7 +20,7 @@ O fluxo atual do app envia o agendamento direto para a API e não exige pagament
 
 ## Pendências para liberar
 
-- Arthur confirmar se a taxa inicial de R$ 20 abate o serviço ou é cobrada à parte. Definir regras para cancelamento, reembolso e remarcação antes de ativar.
+- Confirmar o tratamento de reembolso em casos protegidos, cancelamentos pela barbearia e remarcações antes de ativar. Não automatizar retenções nesta etapa.
 - Concluir API, persistência, vínculo do provedor e telas de espera/retorno no app. Verificar compatibilidade da atualização com agendas existentes e validar backup/restauração antes de alterar a base de produção.
 - Confirmar conta recebedora, regras da agenda local e comportamento no dispositivo que será entregue. Validar assinatura e versão da distribuição real sem colocar segredos ou dados pessoais no Git.
 - Não gerar cobrança real nem publicar esta alteração até a aprovação e a validação do fluxo completo.
