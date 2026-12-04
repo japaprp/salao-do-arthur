@@ -649,6 +649,31 @@ model TimeOff {
   @@index([tenantId, professionalId, startAt, endAt])
 }
 
+model AppointmentBookingHold {
+  id                      String   @id @default(uuid())
+  tenantId                String
+  userId                  String
+  clientId                String
+  professionalId          String
+  serviceId               String
+  scheduledAt             DateTime
+  endAt                   DateTime
+  durationMinutes         Int
+  servicePriceCents       Int
+  depositCents            Int
+  lateCancellationMinutes Int
+  expiresAt               DateTime
+  checkoutUrl             String?  @db.Text
+  providerPaymentId       String?  @unique
+  appointmentId           String?  @unique
+  reviewReason            String?
+  notes                   String?  @db.Text
+  createdAt               DateTime @default(now())
+
+  @@index([tenantId, professionalId, scheduledAt])
+  @@index([tenantId, userId, expiresAt])
+}
+
 model Appointment {
   id                  String                     @id @default(uuid())
   tenantId            String

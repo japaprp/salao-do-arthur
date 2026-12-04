@@ -13,6 +13,7 @@ export type MercadoPagoPreferenceInput = {
   payerEmail: string;
   items: MercadoPagoPreferenceItem[];
   expiresAt: Date;
+  bookingWebhookUrl?: string;
 };
 
 export type MercadoPagoPreferenceResult = {

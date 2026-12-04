@@ -216,7 +216,7 @@ export class AppointmentsService {
     return this.buildAvailableSlots(selectedDate, service.durationMinutes, busyAppointments);
   }
 
-  async bookForAuthenticatedClient(
+  async prepareSelfBooking(
     userId: string,
     tenantId: string,
     createSelfAppointmentDto: CreateSelfAppointmentDto,
@@ -227,6 +227,9 @@ export class AppointmentsService {
       tenantId,
     );
     const scheduledAt = this.normalizeScheduledAt(createSelfAppointmentDto.scheduledAt);
+    if (service.active === false) {
+      throw new BadRequestException('Escolha um serviço ativo.');
+    }
     const durationMinutes = service.durationMinutes;
     const price = Number(service.price);
 
@@ -240,22 +243,34 @@ export class AppointmentsService {
       scheduledAt,
       durationMinutes,
       tenantId,
+      undefined,
+      false,
     );
 
     if (!isAvailable) {
       throw new ConflictException('Horário não disponível para este profissional.');
     }
 
+    return {
+      tenantId, clientId: client.id, professionalId: createSelfAppointmentDto.professionalId,
+      serviceId: createSelfAppointmentDto.serviceId, serviceName: service.name, scheduledAt,
+      durationMinutes, price, notes: createSelfAppointmentDto.notes,
+    };
+  }
+
+  async bookForAuthenticatedClient(
+    userId: string,
+    tenantId: string,
+    createSelfAppointmentDto: CreateSelfAppointmentDto,
+  ) {
+    if (process.env.BOOKING_DEPOSITS_ENABLED === 'true') {
+      throw new ConflictException('Pague o sinal pelo fluxo atualizado do aplicativo para agendar.');
+    }
+    const prepared = await this.prepareSelfBooking(userId, tenantId, createSelfAppointmentDto);
+    const { serviceName: _serviceName, ...booking } = prepared;
+    void _serviceName;
     const appointment = await this.appointmentsRepository.create({
-      tenantId,
-      clientId: client.id,
-      professionalId: createSelfAppointmentDto.professionalId,
-      serviceId: createSelfAppointmentDto.serviceId,
-      scheduledAt,
-      durationMinutes,
-      price,
-      totalAmount: price,
-      notes: createSelfAppointmentDto.notes,
+      ...booking, totalAmount: prepared.price,
     });
     await this.notifyAppointmentClient(
       appointment.id,
@@ -627,12 +642,14 @@ export class AppointmentsService {
     durationMinutes: number,
     tenantId: string,
     excludeAppointmentId?: string,
+    includeHolds = true,
   ) {
     const busyAppointments = await this.loadBusyAppointmentsForDay(
       professionalId,
       scheduledAt,
       tenantId,
       excludeAppointmentId,
+      includeHolds,
     );
     const requestedEndAt = new Date(scheduledAt.getTime() + durationMinutes * 60000);
 
@@ -651,6 +668,7 @@ export class AppointmentsService {
     referenceDate: Date,
     tenantId: string,
     excludeAppointmentId?: string,
+    includeHolds = true,
   ): Promise<BusyAppointmentWindow[]> {
     const { startOfDay, endOfDay } = this.getDayWindow(referenceDate);
     const [appointments, timeOffs] = await Promise.all([
@@ -682,7 +700,10 @@ export class AppointmentsService {
       durationMinutes: Math.ceil((timeOff.endAt.getTime() - timeOff.startAt.getTime()) / 60000),
     }));
 
-    return [...appointmentWindows, ...timeOffWindows];
+    const holds = includeHolds && process.env.BOOKING_DEPOSITS_ENABLED === 'true'
+      ? await this.appointmentsRepository.findActiveBookingHolds(tenantId, professionalId, startOfDay, endOfDay)
+      : [];
+    return [...appointmentWindows, ...timeOffWindows, ...holds];
   }
 
   private buildAvailableSlots(
@@ -719,8 +740,8 @@ export class AppointmentsService {
       }
 
       slots.push({
-        startAt: this.formatLocalDateTime(startAt),
-        endAt: this.formatLocalDateTime(endAt),
+        startAt: process.env.BOOKING_DEPOSITS_ENABLED === 'true' ? startAt.toISOString() : this.formatLocalDateTime(startAt),
+        endAt: process.env.BOOKING_DEPOSITS_ENABLED === 'true' ? endAt.toISOString() : this.formatLocalDateTime(endAt),
         label: this.formatSlotLabel(startAt, endAt),
       });
     }

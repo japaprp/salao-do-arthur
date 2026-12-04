@@ -24,7 +24,7 @@ export class MercadoPagoCheckoutProvider implements MercadoPagoProvider {
 
   async createPreference(input: MercadoPagoPreferenceInput): Promise<MercadoPagoPreferenceResult> {
     const preference = new Preference(this.getClient());
-    const webhookUrl = this.configService.get<string>('MERCADO_PAGO_WEBHOOK_URL');
+    const webhookUrl = input.bookingWebhookUrl ?? this.configService.get<string>('MERCADO_PAGO_WEBHOOK_URL');
     const returnUrl =
       this.configService.get<string>('MOBILE_PAYMENT_RETURN_URL') ??
       'barbeariadoartur://payments/result';
@@ -33,14 +33,16 @@ export class MercadoPagoCheckoutProvider implements MercadoPagoProvider {
       body: {
         external_reference: input.orderId,
         expires: true,
-        date_of_expiration: input.expiresAt.toISOString(),
+        ...(input.bookingWebhookUrl ? {
+          expiration_date_from: new Date().toISOString(),
+          expiration_date_to: input.expiresAt.toISOString(),
+        } : { date_of_expiration: input.expiresAt.toISOString() }),
         notification_url: webhookUrl,
-        back_urls: {
+        ...(!input.bookingWebhookUrl ? { back_urls: {
           success: `${returnUrl}?orderId=${input.orderId}&status=success`,
           failure: `${returnUrl}?orderId=${input.orderId}&status=failure`,
           pending: `${returnUrl}?orderId=${input.orderId}&status=pending`,
-        },
-        auto_return: 'approved',
+        }, auto_return: 'approved' as const } : {}),
         statement_descriptor: 'BARBEARIA ARTUR',
         payer: {
           email: input.payerEmail,
@@ -62,7 +64,7 @@ export class MercadoPagoCheckoutProvider implements MercadoPagoProvider {
       },
     });
 
-    const checkoutUrl = response.init_point ?? response.sandbox_init_point;
+    const checkoutUrl = input.bookingWebhookUrl ? response.init_point : response.init_point ?? response.sandbox_init_point;
     if (!response.id || !checkoutUrl) {
       throw new InternalServerErrorException('Mercado Pago não retornou URL de checkout.');
     }

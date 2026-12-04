@@ -35,6 +35,7 @@ export class SettingsService {
     return {
       depositPercent: settings.appointmentBookingDepositPercent,
       lateCancellationMinutes: settings.appointmentLateCancellationMinutes,
+      timezone: settings.timezone,
       currency: 'BRL' as const,
     };
   }
