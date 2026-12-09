@@ -6,5 +6,6 @@ abstract final class AppRoute {
   static const home = '/app';
   static const appointments = '/app/appointments';
   static const store = '/app/store';
+  static const management = '/app/gestao';
   static const profile = '/app/profile';
 }

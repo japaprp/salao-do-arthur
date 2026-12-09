@@ -1,0 +1,27 @@
+CREATE TABLE `AppointmentBookingHold` (
+    `id` VARCHAR(191) NOT NULL,
+    `tenantId` VARCHAR(191) NOT NULL,
+    `userId` VARCHAR(191) NOT NULL,
+    `clientId` VARCHAR(191) NOT NULL,
+    `professionalId` VARCHAR(191) NOT NULL,
+    `serviceId` VARCHAR(191) NOT NULL,
+    `scheduledAt` DATETIME(3) NOT NULL,
+    `endAt` DATETIME(3) NOT NULL,
+    `durationMinutes` INTEGER NOT NULL,
+    `servicePriceCents` INTEGER NOT NULL,
+    `depositCents` INTEGER NOT NULL,
+    `lateCancellationMinutes` INTEGER NOT NULL,
+    `expiresAt` DATETIME(3) NOT NULL,
+    `checkoutUrl` TEXT NULL,
+    `providerPaymentId` VARCHAR(191) NULL,
+    `appointmentId` VARCHAR(191) NULL,
+    `reviewReason` VARCHAR(191) NULL,
+    `notes` TEXT NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    UNIQUE INDEX `AppointmentBookingHold_providerPaymentId_key`(`providerPaymentId`),
+    UNIQUE INDEX `AppointmentBookingHold_appointmentId_key`(`appointmentId`),
+    INDEX `AppointmentBookingHold_tenantId_professionalId_scheduledAt_idx`(`tenantId`, `professionalId`, `scheduledAt`),
+    INDEX `AppointmentBookingHold_tenantId_userId_expiresAt_idx`(`tenantId`, `userId`, `expiresAt`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

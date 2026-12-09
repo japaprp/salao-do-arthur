@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:barbearia_do_artur_mobile/app/navigation/app_route.dart';
 import 'package:barbearia_do_artur_mobile/app/navigation/router_refresh_notifier.dart';
+import 'package:barbearia_do_artur_mobile/features/auth/domain/entities/auth_user.dart';
+import 'package:barbearia_do_artur_mobile/features/management/presentation/management_screen.dart';
 import 'package:barbearia_do_artur_mobile/features/auth/application/providers/auth_providers.dart';
 import 'package:barbearia_do_artur_mobile/features/auth/presentation/screens/onboarding_screen.dart';
 import 'package:barbearia_do_artur_mobile/features/auth/presentation/screens/forgot_password_screen.dart';
@@ -55,6 +57,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return AppRoute.signIn;
       }
 
+      if (location == AppRoute.management &&
+          authState.session?.user.canManageBarbershop != true) {
+        return AppRoute.home;
+      }
+
       if (authState.isAuthenticated && (isOnboardingRoute || isAuthRoute)) {
         return AppRoute.home;
       }
@@ -89,6 +96,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoute.store,
         builder: (context, state) => const StoreScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.management,
+        builder: (context, state) => const ManagementScreen(),
       ),
       GoRoute(
         path: AppRoute.profile,
