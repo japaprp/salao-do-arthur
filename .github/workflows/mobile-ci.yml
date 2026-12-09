@@ -51,3 +51,33 @@ jobs:
 
       - name: Run tests
         run: flutter test
+
+      - name: Build isolated arm64 QA APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test ! -e android/key.properties
+          key="$RUNNER_TEMP/arthur-qa.jks"
+          pass="$(openssl rand -hex 24)"
+          trap 'rm -f "$key" android/key.properties' EXIT
+          keytool -genkeypair -keystore "$key" -storepass "$pass" -keypass "$pass" -alias arthur-qa -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Barbearia do Arthur QA'
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=arthur-qa\nkeyPassword=%s\n' "$key" "$pass" "$pass" > android/key.properties
+          sed -i 's/applicationId = "com.barbeariadoartur.barbearia_do_artur_mobile"/applicationId = "com.barbeariadoartur.barbearia_do_artur_mobile.qa"/' android/app/build.gradle.kts
+          sed -i 's/android:label="Barbearia do Artur"/android:label="Barbearia do Arthur QA"/' android/app/src/main/AndroidManifest.xml
+          test ! -e android/app/google-services.json
+          sed -i 's/android:scheme="barbeariadoartur"/android:scheme="barbeariadoarturqa"/' android/app/src/main/AndroidManifest.xml
+          flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=API_BASE_URL=https://arthur-qa.invalid/api
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          build_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)"
+          "$build_tools/apksigner" verify "$apk"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/arthur-qa-badging.txt"
+          grep -F "package: name='com.barbeariadoartur.barbearia_do_artur_mobile.qa'" "$RUNNER_TEMP/arthur-qa-badging.txt"
+          grep -F "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/arthur-qa-badging.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: barbearia-arthur-qa-arm64
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 3
+          if-no-files-found: error
