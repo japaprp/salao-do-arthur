@@ -52,6 +52,14 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Use Java 17 for Gradle 8.14
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - run: flutter config --jdk-dir="$JAVA_HOME"
+
       - name: Build isolated arm64 QA APK
         shell: bash
         run: |
