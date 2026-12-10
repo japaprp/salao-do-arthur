@@ -14,11 +14,16 @@ import {
   Grid,
   MenuItem,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
+import { UserRole } from '@/types';
+import { useAuth } from '@/hooks/useAuth';
+import { CutPlanner } from '@/components/finance/CutPlanner';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { StatCard } from '@/components/dashboard/StatCard';
 import Layout from '@/components/layout/Layout';
@@ -39,7 +44,8 @@ const periodOptions: Array<{ value: FinancePeriod; label: string }> = [
   { value: 'yearly', label: 'Ano' },
 ];
 
-const FinancePage: NextPage = () => {
+const FinancePanel = () => {
+  const [view, setView] = React.useState<'summary' | 'planner'>('summary');
   const [period, setPeriod] = React.useState<FinancePeriod>('monthly');
   const [type, setType] = React.useState<'INCOME' | 'EXPENSE'>('EXPENSE');
   const [category, setCategory] = React.useState('OPERACIONAL');
@@ -68,7 +74,6 @@ const FinancePage: NextPage = () => {
   };
 
   return (
-    <AuthGuard requireAdmin>
       <>
         <Head>
           <title>Financeiro - Barbearia do Artur</title>
@@ -91,10 +96,10 @@ const FinancePage: NextPage = () => {
                   Financeiro
                 </Typography>
                 <Typography variant="body1" color="text.secondary">
-                  Caixa, receitas, despesas, comissões e lucro do salão.
+                  Resumo do salão e planejamento por serviço.
                 </Typography>
               </Box>
-              <ToggleButtonGroup
+              {view === 'summary' && <ToggleButtonGroup
                 exclusive
                 value={period}
                 onChange={(_, value: FinancePeriod | null) => value && setPeriod(value)}
@@ -105,9 +110,26 @@ const FinancePage: NextPage = () => {
                     {option.label}
                   </ToggleButton>
                 ))}
-              </ToggleButtonGroup>
+              </ToggleButtonGroup>}
             </Box>
 
+            <Tabs
+              value={view}
+              onChange={(_, next: 'summary' | 'planner') => setView(next)}
+              aria-label="Áreas do Financeiro"
+              sx={{ mb: 3 }}
+            >
+              <Tab value="summary" label="Resumo financeiro" id="finance-summary" aria-controls="finance-summary-panel" />
+              <Tab value="planner" label="Conta por corte" id="finance-planner" aria-controls="finance-planner-panel" />
+            </Tabs>
+            <Box role="tabpanel" id="finance-planner-panel" aria-labelledby="finance-planner" hidden={view !== 'planner'}>
+              <CutPlanner />
+            </Box>
+            <Box role="tabpanel" id="finance-summary-panel" aria-labelledby="finance-summary" hidden={view !== 'summary'}>
+            <Alert severity="info" sx={{ mb: 3 }}>
+              O resumo inclui atendimentos concluídos, mesmo que ainda não tenham sido pagos.
+              Por isso, o resultado não equivale ao dinheiro disponível no caixa.
+            </Alert>
             {error ? (
               <Alert severity="error" sx={{ mb: 3 }}>
                 {errorMessage}
@@ -147,12 +169,12 @@ const FinancePage: NextPage = () => {
               </Grid>
               <Grid item {...metricGridProps}>
                 <StatCard
-                  title="Lucro"
+                  title="Resultado do período"
                   subtitle="Receita - despesas - comissões"
                   value={formatCurrency(summary?.netProfit ?? 0)}
                   icon={<SavingsIcon color="primary" />}
                   valueColor={(summary?.netProfit ?? 0) >= 0 ? 'primary.main' : 'error.main'}
-                  footnote="Resultado líquido do período selecionado."
+                  footnote="Apuração do sistema, não saldo de caixa."
                 />
               </Grid>
             </Grid>
@@ -164,7 +186,7 @@ const FinancePage: NextPage = () => {
             ) : (
               <Grid container spacing={2.5}>
                 <Grid item {...widePanelGridProps}>
-                  <Card title="Composição do caixa" subtitle="Entradas e saídas do período">
+                  <Card title="Composição do resumo" subtitle="Receitas, despesas e comissões do período">
                     <Grid container spacing={2}>
                       {[
                         ['Atendimentos', summary?.appointmentRevenue ?? 0],
@@ -285,9 +307,23 @@ const FinancePage: NextPage = () => {
                 </Grid>
               </Grid>
             )}
+            </Box>
           </Container>
         </Layout>
       </>
+  );
+};
+
+const FinancePage: NextPage = () => {
+  const { user, isAuthenticated } = useAuth();
+  const canManageFinance = user?.role === UserRole.OWNER || user?.role === UserRole.ADMIN;
+  return (
+    <AuthGuard requireAdmin>
+      {isAuthenticated && canManageFinance ? (
+        <FinancePanel key={user?.id} />
+      ) : (
+        <Alert severity="warning">O Financeiro está disponível apenas para o dono ou administrador.</Alert>
+      )}
     </AuthGuard>
   );
 };

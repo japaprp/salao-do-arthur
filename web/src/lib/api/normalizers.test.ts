@@ -1,9 +1,17 @@
 import {
   normalizeClient,
+  normalizeUser,
   normalizeReportsOverview,
 } from '@/lib/api/normalizers';
 
 describe('api normalizers', () => {
+  it('never infers a privileged role for an incomplete profile', () => {
+    expect(normalizeUser({}).role).toBe('CLIENT');
+    expect(normalizeUser({ role: 'invalid' }).role).toBe('CLIENT');
+    expect(normalizeUser({ role: 'OWNER' }).role).toBe('OWNER');
+    expect(normalizeUser({ role: 'ADMIN' }).role).toBe('ADMIN');
+  });
+
   it('normalizes client loyalty wallet fields used by the admin panel', () => {
     const client = normalizeClient({
       id: 'client-1',

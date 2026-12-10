@@ -42,3 +42,13 @@ API_URL=http://localhost:3100/api
 npm run type-check
 npm run build
 ```
+
+### Financeiro: Conta por corte
+
+No painel administrativo, abra **Financeiro → Conta por corte**. Informe preço,
+comissão, material e taxas por serviço, custos fixos e dias trabalhados no mês.
+Retirada e recuperação do investimento são opcionais. Os valores são cenários
+locais, não ficam salvos e não geram lançamentos. Use números sem separador de
+milhar (ex.: `3800,00`). Não repita a mesma despesa nos custos fixos e nos custos
+por atendimento. A aba **Resumo financeiro** permanece com as regras existentes;
+atendimentos concluídos no resumo não significam que o dinheiro foi recebido.

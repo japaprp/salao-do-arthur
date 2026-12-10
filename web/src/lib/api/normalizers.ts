@@ -113,7 +113,7 @@ export const normalizeUser = (value: unknown): User => {
     email: toStringValue(raw.email),
     phone: toNullableStringValue(raw.phone),
     name: toStringValue(raw.name, 'Usuário da barbearia'),
-    role: toEnumValue(raw.role, Object.values(UserRole), UserRole.OWNER),
+    role: toEnumValue(raw.role, Object.values(UserRole), UserRole.CLIENT),
     tenantId: toStringValue(raw.tenantId),
     createdAt: toIsoDateTimeValue(raw.createdAt),
     updatedAt: toIsoDateTimeValue(raw.updatedAt),
