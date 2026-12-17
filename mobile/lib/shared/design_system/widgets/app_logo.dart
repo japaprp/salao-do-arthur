@@ -17,7 +17,7 @@ class AppLogo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'BARBEARIA DO ARTUR',
+          'BARBEARIA DO ARTHUR',
           style: theme.textTheme.labelLarge,
         ),
         const SizedBox(height: AppSpacing.xs),
