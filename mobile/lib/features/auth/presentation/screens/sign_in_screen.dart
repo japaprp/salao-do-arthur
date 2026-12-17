@@ -55,9 +55,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             const SizedBox(height: AppSpacing.xl),
             const AuthHeader(
               eyebrow: 'Entrada',
-              title: 'Entre para cuidar do seu horário com o Artur.',
+              title: 'Entre para cuidar do seu horário com o Arthur.',
               description:
-                  'Acesse seus cortes, pacotes, avisos e produtos favoritos da Barbearia do Artur.',
+                  'Acesse seus cortes, pacotes, avisos e produtos favoritos da Barbearia do Arthur.',
             ),
             const SizedBox(height: AppSpacing.xl),
             AppSurfaceCard(
