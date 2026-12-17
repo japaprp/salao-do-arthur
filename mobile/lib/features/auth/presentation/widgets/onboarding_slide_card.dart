@@ -36,7 +36,7 @@ class OnboardingSlideCard extends StatelessWidget {
                     child: Text(
                       slide.eyebrow,
                       style: theme.textTheme.labelLarge?.copyWith(
-                        color: AppColors.primary,
+                        color: AppColors.accent,
                       ),
                     ),
                   ),
