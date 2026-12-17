@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="Barbearia do Artur"
+        android:label="Barbearia do Arthur"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
