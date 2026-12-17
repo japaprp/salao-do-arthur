@@ -12,7 +12,7 @@ class BarbeariaDoArturApp extends ConsumerWidget {
 
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
-      title: 'Barbearia do Artur',
+      title: 'Barbearia do Arthur',
       theme: AppTheme.light,
       routerConfig: router,
     );
