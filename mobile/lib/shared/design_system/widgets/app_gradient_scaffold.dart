@@ -21,9 +21,8 @@ class AppGradientScaffold extends StatelessWidget {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFFFFFCFE),
               AppColors.surfaceAlt,
-              Color(0xFFF2E7EF),
+              Color(0xFF151515),
             ],
           ),
         ),
