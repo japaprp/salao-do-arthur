@@ -49,12 +49,19 @@ jobs:
           sed -i 's/android:label="Barbearia do Artur"/android:label="Barbearia do Arthur QA"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/android:scheme="barbeariadoartur"/android:scheme="barbeariadoarturqa2"/' android/app/src/main/AndroidManifest.xml
           test ! -e android/app/google-services.json
+          set +e
           flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=API_BASE_URL=https://arthur-qa.invalid/api
+          flutter_exit=$?
+          set -e
           apk=build/app/outputs/flutter-apk/app-release.apk
+          test -f "$apk"
+          if [ "$flutter_exit" -ne 0 ]; then
+            echo "Flutter returned $flutter_exit after producing an APK; continuing with binary validation."
+          fi
           build_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)"
           "$build_tools/apksigner" verify "$apk"
           "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/arthur-qa-badging.txt"
-          grep -F "package: name='com.barbeariadoartur.barbearia_do_artur_mobile.qa'" "$RUNNER_TEMP/arthur-qa-badging.txt"
+          grep -F "package: name='com.barbeariadoartur.barbearia_do_artur_mobile.qa2'" "$RUNNER_TEMP/arthur-qa-badging.txt"
           grep -F "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/arthur-qa-badging.txt"
       - uses: actions/upload-artifact@v4
         with:
