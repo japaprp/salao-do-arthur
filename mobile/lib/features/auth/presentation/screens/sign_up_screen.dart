@@ -62,7 +62,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
               title:
                   'Crie seu perfil para agendar com menos conversa e mais clareza.',
               description:
-                  'Acompanhe horários, pacotes, taxa de cancelamento e produtos indicados pelo Artur.',
+                  'Acompanhe horários, pacotes, taxa de cancelamento e produtos indicados pelo Arthur.',
             ),
             const SizedBox(height: AppSpacing.xl),
             AppSurfaceCard(
