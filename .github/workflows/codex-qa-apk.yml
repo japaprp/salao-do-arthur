@@ -43,11 +43,11 @@ jobs:
           key="$RUNNER_TEMP/arthur-qa.jks"
           pass="$(openssl rand -hex 24)"
           trap 'rm -f "$key" android/key.properties' EXIT
-          keytool -genkeypair -keystore "$key" -storepass "$pass" -keypass "$pass" -alias arthur-qa -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Barbearia do Arthur QA'
+          keytool -genkeypair -keystore "$key" -storepass "$pass" -keypass "$pass" -alias arthur-qa -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Barbearia do Arthur Black Gold QA'
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=arthur-qa\nkeyPassword=%s\n' "$key" "$pass" "$pass" > android/key.properties
-          sed -i 's/applicationId = "com.barbeariadoartur.barbearia_do_artur_mobile"/applicationId = "com.barbeariadoartur.barbearia_do_artur_mobile.qa"/' android/app/build.gradle.kts
+          sed -i 's/applicationId = "com.barbeariadoartur.barbearia_do_artur_mobile"/applicationId = "com.barbeariadoartur.barbearia_do_artur_mobile.qa2"/' android/app/build.gradle.kts
           sed -i 's/android:label="Barbearia do Artur"/android:label="Barbearia do Arthur QA"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:scheme="barbeariadoartur"/android:scheme="barbeariadoarturqa"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:scheme="barbeariadoartur"/android:scheme="barbeariadoarturqa2"/' android/app/src/main/AndroidManifest.xml
           test ! -e android/app/google-services.json
           flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=API_BASE_URL=https://arthur-qa.invalid/api
           apk=build/app/outputs/flutter-apk/app-release.apk
@@ -58,7 +58,7 @@ jobs:
           grep -F "uses-permission: name='android.permission.INTERNET'" "$RUNNER_TEMP/arthur-qa-badging.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: barbearia-arthur-qa-arm64
+          name: barbearia-arthur-black-gold-qa2-arm64
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
           if-no-files-found: error
