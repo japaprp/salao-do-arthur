@@ -76,8 +76,8 @@ final signOutUseCaseProvider = Provider<SignOutUseCase>((ref) {
 final onboardingSlidesProvider = Provider<List<OnboardingSlide>>((ref) {
   return const [
     OnboardingSlide(
-      eyebrow: 'Agenda do Artur',
-      title: 'Reserve sem ficar preso no WhatsApp.',
+      eyebrow: 'Barbearia do Arthur',
+      title: 'Seu horario, simples e direto.',
       description:
           'Escolha o servico, veja horarios reais e receba confirmacao com antecedencia.',
     ),
@@ -89,7 +89,7 @@ final onboardingSlidesProvider = Provider<List<OnboardingSlide>>((ref) {
     ),
     OnboardingSlide(
       eyebrow: 'Rotina sem aperto',
-      title: 'O Artur consegue avisar, adiantar ou remarcar.',
+      title: 'Arthur consegue avisar, adiantar ou remarcar.',
       description:
           'Se abrir horario antes, se precisar ajustar ou cancelar, tudo fica registrado sem bagunca.',
     ),
