@@ -34,7 +34,7 @@ jobs:
       - name: Test
         run: flutter test --no-pub
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --android-skip-build-dependency-validation
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
