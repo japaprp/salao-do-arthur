@@ -26,13 +26,14 @@ import { BannersModule } from './modules/banners/banners.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { validate } from './common/config/env.validation';
+import { qaScheduleOptions } from './common/config/qa-schedule-options';
 import { LoggingMiddleware } from './common/middleware/logging.middleware';
 import { RolesGuard } from './modules/auth/guards/roles.guard';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate }),
-    ScheduleModule.forRoot(),
+    ScheduleModule.forRoot(qaScheduleOptions),
     ThrottlerModule.forRoot([
       {
         ttl: 60000, // 1 minuto

@@ -8,6 +8,7 @@ describe('AppointmentsService', () => {
     findByIdAndTenant: jest.fn(),
     findByClientAndTenant: jest.fn(),
     findByProfessionalAndDateRange: jest.fn(),
+    findAvailabilityWindows: jest.fn(),
     findTimeOffsByProfessionalAndDateRange: jest.fn(),
     createTimeOff: jest.fn(),
     findTimeOffsByTenant: jest.fn(),
@@ -42,6 +43,10 @@ describe('AppointmentsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    appointmentsRepository.findAvailabilityWindows.mockImplementation(async (...args) => ({
+      appointments: await appointmentsRepository.findByProfessionalAndDateRange(...args),
+      timeOffs: await appointmentsRepository.findTimeOffsByProfessionalAndDateRange(...args),
+    }));
     service = new AppointmentsService(
       appointmentsRepository as never,
       clientsService as never,
@@ -87,10 +92,10 @@ describe('AppointmentsService', () => {
     });
 
     expect(clientsService.findByUserIdAndTenant).toHaveBeenCalledWith('user-1', 'tenant-1');
-    expect(appointmentsRepository.findByProfessionalAndDateRange).toHaveBeenCalledWith(
+    expect(appointmentsRepository.findAvailabilityWindows).toHaveBeenCalledWith(
       'professional-1',
-      new Date('2026-05-10T00:00:00'),
-      new Date('2026-05-10T23:59:59.999'),
+      new Date('2026-05-10T03:00:00Z'),
+      new Date('2026-05-11T02:59:59.999Z'),
       'tenant-1',
     );
     expect(appointmentsRepository.create).toHaveBeenCalledWith({
@@ -165,20 +170,20 @@ describe('AppointmentsService', () => {
     appointmentsRepository.findByProfessionalAndDateRange.mockResolvedValue([
       {
         id: 'appointment-1',
-        scheduledAt: new Date('2036-05-12T10:00:00'),
+        scheduledAt: new Date('2036-05-12T10:00:00-03:00'),
         durationMinutes: 90,
       },
       {
         id: 'appointment-2',
-        scheduledAt: new Date('2036-05-12T14:00:00'),
+        scheduledAt: new Date('2036-05-12T14:00:00-03:00'),
         durationMinutes: 60,
       },
     ]);
     appointmentsRepository.findTimeOffsByProfessionalAndDateRange.mockResolvedValue([
       {
         id: 'time-off-1',
-        startAt: new Date('2036-05-12T12:30:00'),
-        endAt: new Date('2036-05-12T13:30:00'),
+        startAt: new Date('2036-05-12T12:30:00-03:00'),
+        endAt: new Date('2036-05-12T13:30:00-03:00'),
       },
     ]);
 
@@ -192,25 +197,44 @@ describe('AppointmentsService', () => {
     );
 
     expect(result).toContainEqual({
-      startAt: '2036-05-12T09:00:00',
-      endAt: '2036-05-12T10:00:00',
+      startAt: '2036-05-12T09:00:00-03:00',
+      endAt: '2036-05-12T10:00:00-03:00',
       label: '09:00 - 10:00',
     });
     expect(result).not.toContainEqual({
-      startAt: '2036-05-12T10:00:00',
-      endAt: '2036-05-12T11:00:00',
+      startAt: '2036-05-12T10:00:00-03:00',
+      endAt: '2036-05-12T11:00:00-03:00',
       label: '10:00 - 11:00',
     });
     expect(result).toContainEqual({
-      startAt: '2036-05-12T11:30:00',
-      endAt: '2036-05-12T12:30:00',
+      startAt: '2036-05-12T11:30:00-03:00',
+      endAt: '2036-05-12T12:30:00-03:00',
       label: '11:30 - 12:30',
     });
     expect(result).not.toContainEqual({
-      startAt: '2036-05-12T12:30:00',
-      endAt: '2036-05-12T13:30:00',
+      startAt: '2036-05-12T12:30:00-03:00',
+      endAt: '2036-05-12T13:30:00-03:00',
       label: '12:30 - 13:30',
     });
+  });
+
+  it('maps 09h Ribeirão to 12h UTC, excluding an appointment and a time-off block', async () => {
+    professionalsService.findByIdAndTenant.mockResolvedValue({ id: 'professional-1' });
+    servicesService.findByIdAndTenant.mockResolvedValue({ durationMinutes: 30 });
+    appointmentsRepository.findAvailabilityWindows.mockResolvedValue({
+      appointments: [{ id: 'booked', scheduledAt: new Date('2036-12-21T12:00:00Z'), durationMinutes: 30 }],
+      timeOffs: [{ id: 'blocked', startAt: new Date('2036-12-21T12:30:00Z'), endAt: new Date('2036-12-21T13:00:00Z') }],
+    });
+    const slots = await service.getAvailableSlots(
+      { serviceId: 'service-1', professionalId: 'professional-1', date: '2036-12-21' },
+      'tenant-1',
+    );
+    expect(slots.some(slot => slot.label.startsWith('09:00'))).toBe(false);
+    expect(slots.some(slot => slot.label.startsWith('09:30'))).toBe(false);
+    expect(slots[0]).toEqual({
+      startAt: '2036-12-21T10:00:00-03:00', endAt: '2036-12-21T10:30:00-03:00', label: '10:00 - 10:30',
+    });
+    expect(new Date(slots[0].startAt).toISOString()).toBe('2036-12-21T13:00:00.000Z');
   });
 
   it('allows the authenticated client to reschedule their own appointment', async () => {
@@ -223,7 +247,7 @@ describe('AppointmentsService', () => {
       id: 'appointment-1',
       clientId: 'client-1',
       professionalId: 'professional-1',
-      scheduledAt: new Date('2036-05-12T10:00:00'),
+      scheduledAt: new Date('2036-05-12T10:00:00-03:00'),
       durationMinutes: 60,
       status: AppointmentStatus.SCHEDULED,
       price: 120,
@@ -234,7 +258,7 @@ describe('AppointmentsService', () => {
     appointmentsRepository.findTimeOffsByProfessionalAndDateRange.mockResolvedValue([]);
     appointmentsRepository.update.mockResolvedValue({
       id: 'appointment-1',
-      scheduledAt: new Date('2036-05-12T11:00:00'),
+      scheduledAt: new Date('2036-05-12T11:00:00-03:00'),
     });
 
     const result = await service.rescheduleMine('user-1', 'tenant-1', 'appointment-1', {
@@ -245,12 +269,12 @@ describe('AppointmentsService', () => {
       'appointment-1',
       'tenant-1',
       expect.objectContaining({
-        scheduledAt: new Date('2036-05-12T11:00:00'),
+        scheduledAt: new Date('2036-05-12T11:00:00-03:00'),
       }),
     );
     expect(result).toEqual({
       id: 'appointment-1',
-      scheduledAt: new Date('2036-05-12T11:00:00'),
+      scheduledAt: new Date('2036-05-12T11:00:00-03:00'),
     });
     expect(notificationsService.scheduleAppointmentReminders).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -278,12 +302,12 @@ describe('AppointmentsService', () => {
 
   it('allows the authenticated client to cancel their own appointment with policy', async () => {
     jest.useFakeTimers();
-    jest.setSystemTime(new Date('2036-05-12T08:00:00'));
+    jest.setSystemTime(new Date('2036-05-12T08:00:00-03:00'));
     clientsService.findByUserIdAndTenant.mockResolvedValue({ id: 'client-1' });
     appointmentsRepository.findByIdAndTenant.mockResolvedValue({
       id: 'appointment-1',
       clientId: 'client-1',
-      scheduledAt: new Date('2036-05-12T11:00:00'),
+      scheduledAt: new Date('2036-05-12T11:00:00-03:00'),
       status: AppointmentStatus.SCHEDULED,
       totalAmount: 120,
       notes: null,
@@ -325,8 +349,8 @@ describe('AppointmentsService', () => {
       professionalId: 'professional-1',
       title: 'Folga',
       reason: 'Compromisso pessoal',
-      startAt: '2036-05-12T12:00:00',
-      endAt: '2036-05-12T18:00:00',
+      startAt: '2036-05-12T12:00:00-03:00',
+      endAt: '2036-05-12T18:00:00-03:00',
     });
 
     expect(professionalsService.findByIdAndTenant).toHaveBeenCalledWith(
@@ -338,8 +362,8 @@ describe('AppointmentsService', () => {
       professionalId: 'professional-1',
       title: 'Folga',
       reason: 'Compromisso pessoal',
-      startAt: new Date('2036-05-12T12:00:00'),
-      endAt: new Date('2036-05-12T18:00:00'),
+      startAt: new Date('2036-05-12T12:00:00-03:00'),
+      endAt: new Date('2036-05-12T18:00:00-03:00'),
     });
     expect(result).toEqual({
       id: 'time-off-1',

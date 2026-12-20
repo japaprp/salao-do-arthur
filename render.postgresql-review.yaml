@@ -1,0 +1,31 @@
+# Proposal only. Do not apply to the current Render service or connect real data.
+services:
+  - type: web
+    name: arthur-postgres-qa-only
+    runtime: node
+    plan: free
+    branch: qa/arthur-postgres-render-20261220
+    rootDir: backend
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run prisma:generate && npm run build
+    startCommand: node dist/main.js
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: test
+      - key: ARTHUR_POSTGRES_QA
+        value: "1"
+      - key: ARTHUR_QA_DIRECT_TCP
+        value: "1"
+      - key: ARTHUR_QA_PREVIEW
+        value: "1"
+      - key: ARTHUR_QA_PREVIEW_TOKEN
+        sync: false
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: REFRESH_TOKEN_SECRET
+        sync: false

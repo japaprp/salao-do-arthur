@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService, TenantPrismaClient } from '../../../prisma/prisma.service';
-import { Appointment, AppointmentStatus, TimeOff } from '@prisma/client';
+import { Appointment, AppointmentStatus, Prisma, TimeOff } from '@prisma/client';
 import { CreateAppointmentInput } from '../dto/create-appointment.dto';
 
 type CreateAppointmentPayload = CreateAppointmentInput & {
@@ -132,8 +132,8 @@ export class AppointmentsRepository {
   ): Promise<void> {
     const { tenantId, professionalId, scheduledAt, durationMinutes } = schedule;
     const professionals = await transaction.$queryRaw<{ id: string }[]>`
-      SELECT id FROM Professional
-      WHERE id = ${professionalId} AND tenantId = ${tenantId} AND deletedAt IS NULL
+      SELECT "id" FROM "Professional"
+      WHERE "id" = ${professionalId} AND "tenantId" = ${tenantId} AND "deletedAt" IS NULL
       FOR UPDATE
     `;
     if (professionals.length === 0) {
@@ -142,11 +142,12 @@ export class AppointmentsRepository {
 
     const endAt = new Date(scheduledAt.getTime() + durationMinutes * 60_000);
     const conflicts = await transaction.$queryRaw<{ id: string }[]>`
-      SELECT id FROM Appointment
-      WHERE tenantId = ${tenantId} AND professionalId = ${professionalId}
-        AND deletedAt IS NULL AND status <> ${AppointmentStatus.CANCELLED} AND id <> ${excludeId}
-        AND scheduledAt < ${endAt}
-        AND TIMESTAMPADD(MINUTE, durationMinutes, scheduledAt) > ${scheduledAt}
+      SELECT "id" FROM "Appointment"
+      WHERE "tenantId" = ${tenantId} AND "professionalId" = ${professionalId}
+        AND "deletedAt" IS NULL AND "status" <> ${AppointmentStatus.CANCELLED}::"AppointmentStatus"
+        AND "id" <> ${excludeId}
+        AND "scheduledAt" < ${endAt.toISOString()}::timestamp(3)
+        AND "scheduledAt" + make_interval(mins => "durationMinutes") > ${scheduledAt.toISOString()}::timestamp(3)
       LIMIT 1
     `;
     if (conflicts.length > 0) {
@@ -163,8 +164,8 @@ export class AppointmentsRepository {
       const appointments = await transaction.$queryRaw<
         Pick<Appointment, 'professionalId' | 'scheduledAt' | 'durationMinutes' | 'status'>[]
       >`
-        SELECT professionalId, scheduledAt, durationMinutes, status FROM Appointment
-        WHERE id = ${id} AND tenantId = ${tenantId} AND deletedAt IS NULL
+        SELECT "professionalId", "scheduledAt", "durationMinutes", "status" FROM "Appointment"
+        WHERE "id" = ${id} AND "tenantId" = ${tenantId} AND "deletedAt" IS NULL
         FOR UPDATE
       `;
       const [current] = appointments;
@@ -290,24 +291,35 @@ export class AppointmentsRepository {
     );
   }
 
-  async findTimeOffsByProfessionalAndDateRange(
+  async findAvailabilityWindows(
     professionalId: string,
     startDate: Date,
     endDate: Date,
     tenantId: string,
-  ): Promise<TimeOff[]> {
-    return this.prisma.withTenant(tenantId, transaction =>
-      transaction.timeOff.findMany({
+  ) {
+    return this.prisma.withTenant(tenantId, async transaction => {
+      const appointments = await transaction.appointment.findMany({
+        where: {
+          professionalId,
+          tenantId,
+          scheduledAt: { gte: startDate, lte: endDate },
+          status: { notIn: [AppointmentStatus.CANCELLED] },
+          deletedAt: null,
+        },
+        select: { id: true, scheduledAt: true, durationMinutes: true },
+      });
+      const timeOffs = await transaction.timeOff.findMany({
         where: {
           tenantId,
           OR: [{ professionalId }, { professionalId: null }],
-          startAt: { lt: endDate },
+          startAt: { lte: endDate },
           endAt: { gt: startDate },
           deletedAt: null,
         },
-        orderBy: { startAt: 'asc' },
-      }),
-    );
+        select: { id: true, startAt: true, endAt: true },
+      });
+      return { appointments, timeOffs };
+    });
   }
 
   async findTimeOffsByTenant(tenantId: string): Promise<TimeOff[]> {
@@ -320,11 +332,18 @@ export class AppointmentsRepository {
   }
 
   async removeTimeOff(id: string, tenantId: string): Promise<TimeOff> {
-    return this.prisma.withTenant(tenantId, transaction =>
-      transaction.timeOff.update({
-        where: { id },
-        data: { deletedAt: new Date() },
-      }),
-    );
+    try {
+      return await this.prisma.withTenant(tenantId, transaction =>
+        transaction.timeOff.update({
+          where: { id, tenantId, deletedAt: null },
+          data: { deletedAt: new Date() },
+        }),
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException('Bloqueio de agenda não encontrado.');
+      }
+      throw error;
+    }
   }
 }

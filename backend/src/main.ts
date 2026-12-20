@@ -4,6 +4,8 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { setupSwagger } from './swagger';
+import { assertPostgresQaTarget } from './common/config/postgres-qa-target';
+import { previewGate } from './common/config/qa-preview-gate';
 import * as path from 'path';
 import { config as loadEnv } from 'dotenv';
 import { buildCorsOptions, securityHeadersMiddleware } from './common/config/http-security.config';
@@ -20,6 +22,8 @@ async function bootstrap() {
     }
   }
 
+  assertPostgresQaTarget(process.env);
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   const isProduction = process.env.NODE_ENV === 'production';
@@ -27,6 +31,9 @@ async function bootstrap() {
   const host = process.env.HOST ?? '127.0.0.1';
 
   app.disable('x-powered-by');
+  if (process.env.ARTHUR_QA_PREVIEW === '1' || !['127.0.0.1','::1','localhost'].includes(host)) {
+    app.use(previewGate(process.env.ARTHUR_QA_PREVIEW_TOKEN));
+  }
   app.use(cookieParser());
   app.enableCors(buildCorsOptions());
   app.use(securityHeadersMiddleware(isProduction));

@@ -1,10 +1,21 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 
+import { postgresQaAdapter } from '../common/config/postgres-qa-adapter';
+
 export type TenantPrismaClient = Prisma.TransactionClient;
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+  constructor() {
+    super({
+      adapter: postgresQaAdapter(process.env),
+      // A fresh hosted WebSocket may take longer to open than the 2s default.
+      // Use bounded waits without retrying any write.
+      transactionOptions: { maxWait: 12_000, timeout: 20_000 },
+    });
+  }
+
   async onModuleInit() {
     await withTimeout(
       this.$connect(),

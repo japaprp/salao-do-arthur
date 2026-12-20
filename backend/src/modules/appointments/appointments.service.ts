@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import {
   Injectable,
   NotFoundException,
@@ -22,6 +23,7 @@ import { Appointment, AppointmentStatus } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FinanceService } from '../finance/finance.service';
 
+const ARTHUR_TIME_ZONE = 'America/Sao_Paulo';
 const BUSINESS_DAY_START_MINUTES = 9 * 60;
 const BUSINESS_DAY_END_MINUTES = 19 * 60;
 const SLOT_STEP_MINUTES = 30;
@@ -604,21 +606,21 @@ export class AppointmentsService {
   }
 
   private normalizeScheduledAt(value: Date | string) {
-    const normalized = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(normalized.getTime())) {
+    const normalized = value instanceof Date
+      ? DateTime.fromJSDate(value, { zone: ARTHUR_TIME_ZONE })
+      : DateTime.fromISO(value, { zone: ARTHUR_TIME_ZONE, setZone: true });
+    if (!normalized.isValid) {
       throw new BadRequestException('Data de agendamento inválida.');
     }
-
-    return normalized;
+    return normalized.toJSDate();
   }
 
   private normalizeDateOnly(value: string) {
-    const normalized = new Date(`${value}T00:00:00`);
-    if (Number.isNaN(normalized.getTime())) {
+    const normalized = DateTime.fromISO(value, { zone: ARTHUR_TIME_ZONE });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !normalized.isValid) {
       throw new BadRequestException('Data para consulta de slots inválida.');
     }
-
-    return normalized;
+    return normalized.startOf('day').toJSDate();
   }
 
   private async isProfessionalAvailable(
@@ -653,20 +655,12 @@ export class AppointmentsService {
     excludeAppointmentId?: string,
   ): Promise<BusyAppointmentWindow[]> {
     const { startOfDay, endOfDay } = this.getDayWindow(referenceDate);
-    const [appointments, timeOffs] = await Promise.all([
-      this.appointmentsRepository.findByProfessionalAndDateRange(
-        professionalId,
-        startOfDay,
-        endOfDay,
-        tenantId,
-      ),
-      this.appointmentsRepository.findTimeOffsByProfessionalAndDateRange(
-        professionalId,
-        startOfDay,
-        endOfDay,
-        tenantId,
-      ),
-    ]);
+    const { appointments, timeOffs } = await this.appointmentsRepository.findAvailabilityWindows(
+      professionalId,
+      startOfDay,
+      endOfDay,
+      tenantId,
+    );
 
     const appointmentWindows = appointments
       .filter(appointment => appointment.id !== excludeAppointmentId)
@@ -733,23 +727,19 @@ export class AppointmentsService {
   }
 
   private withClockMinutes(baseDate: Date, totalMinutes: number) {
-    const date = new Date(baseDate);
-    date.setHours(Math.floor(totalMinutes / 60), totalMinutes % 60, 0, 0);
-    return date;
+    return DateTime.fromJSDate(baseDate, { zone: ARTHUR_TIME_ZONE })
+      .set({ hour: Math.floor(totalMinutes / 60), minute: totalMinutes % 60, second: 0, millisecond: 0 })
+      .toJSDate();
   }
 
   private getDayWindow(referenceDate: Date) {
-    const startOfDay = new Date(referenceDate);
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const endOfDay = new Date(referenceDate);
-    endOfDay.setHours(23, 59, 59, 999);
-
-    return { startOfDay, endOfDay };
+    const date = DateTime.fromJSDate(referenceDate, { zone: ARTHUR_TIME_ZONE });
+    return { startOfDay: date.startOf('day').toJSDate(), endOfDay: date.endOf('day').toJSDate() };
   }
 
   private formatSlotLabel(startAt: Date, endAt: Date) {
     const formatter = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: ARTHUR_TIME_ZONE,
       hour: '2-digit',
       minute: '2-digit',
     });
@@ -759,6 +749,7 @@ export class AppointmentsService {
 
   private formatHumanDateTime(value: Date) {
     return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: ARTHUR_TIME_ZONE,
       dateStyle: 'short',
       timeStyle: 'short',
     }).format(value);
@@ -771,13 +762,8 @@ export class AppointmentsService {
   }
 
   private formatLocalDateTime(value: Date) {
-    const year = `${value.getFullYear()}`;
-    const month = `${value.getMonth() + 1}`.padStart(2, '0');
-    const day = `${value.getDate()}`.padStart(2, '0');
-    const hour = `${value.getHours()}`.padStart(2, '0');
-    const minute = `${value.getMinutes()}`.padStart(2, '0');
-
-    return `${year}-${month}-${day}T${hour}:${minute}:00`;
+    return DateTime.fromJSDate(value, { zone: ARTHUR_TIME_ZONE })
+      .toISO({ suppressMilliseconds: true })!;
   }
 
   private async notifyAppointmentClient(
