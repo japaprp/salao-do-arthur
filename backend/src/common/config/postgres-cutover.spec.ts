@@ -20,12 +20,17 @@ describe('PostgreSQL cutover safety', () => {
       fake.replace('/arthur_fixture_db','/other'),
       fake.replace('.tech/', '.tech:9999/'),
       fake.replace('postgresql:', 'mysql:'),
-    ]) expect(() => cutoverConnection({ ...expected, DATABASE_URL: v }, 'live')).toThrow();
+    ]) expect(() => cutoverConnection({ ...expected, ARTHUR_POSTGRES_URL: v }, 'live')).toThrow();
     expect(() => cutoverConnection({ ...expected, ARTHUR_POSTGRES_EXPECTED_DATABASE: 'arthur_fixture_rehearsal', DATABASE_URL: fake }, 'rehearsal')).toThrow();
     expect(() => cutoverConnection({ DATABASE_URL: fake }, 'live')).toThrow();
   });
   it('never forwards DSN parameters that could override enforced TLS', () => {
-    expect(cutoverConnection({ ...expected, DATABASE_URL: fake + '?sslmode=disable&host=invalid' }, 'live')).toBe(fake);
+    expect(cutoverConnection({ ...expected, ARTHUR_POSTGRES_URL: fake + '?sslmode=disable&host=invalid' }, 'live')).toBe(fake);
+  });
+  it('uses a separate live URL so the original MySQL settings remain intact', () => {
+    const old = 'mysql://fixture:fixture@localhost/fixture';
+    expect(cutoverConnection({ ...expected, DATABASE_URL: old, ARTHUR_POSTGRES_URL: fake }, 'live')).toBe(fake);
+    expect(() => cutoverConnection({ ...expected, DATABASE_URL: fake }, 'live')).toThrow();
   });
   it('never allows payment and push credentials in the rehearsal scope', () => {
     const env={ ...expected, DATABASE_URL: fake, NODE_ENV: 'production', ARTHUR_POSTGRES_CUTOVER: 'rehearsal' };

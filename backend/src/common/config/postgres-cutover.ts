@@ -21,7 +21,9 @@ export function cutoverConnection(env: NodeJS.ProcessEnv, scope: Scope): string 
     throw new Error('Destino privado de corte não configurado.');
   }
   let url: URL;
-  try { url = new URL(env.DATABASE_URL ?? ''); }
+  // Preserve Render's original MySQL DATABASE_URL for a pre-write rollback.
+  const runtimeUrl = scope === 'live' ? env.ARTHUR_POSTGRES_URL : (env.ARTHUR_POSTGRES_URL || env.DATABASE_URL);
+  try { url = new URL(runtimeUrl ?? ''); }
   catch { throw new Error('Destino PostgreSQL inválido.'); }
   if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
       url.hostname !== hostname || url.pathname !== '/' + database ||
