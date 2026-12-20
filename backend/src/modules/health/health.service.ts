@@ -1,3 +1,4 @@
+import { cutoverScope } from '../../common/config/postgres-cutover';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -16,7 +17,11 @@ export class HealthService {
 
   async getReadiness() {
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      if (cutoverScope(process.env)) {
+        await this.prisma.cutoverState();
+      } else {
+        await this.prisma.$queryRaw`SELECT 1`;
+      }
 
       return {
         status: 'ok',
@@ -32,7 +37,7 @@ export class HealthService {
         service: 'backend',
         database: 'down',
         timestamp: new Date().toISOString(),
-        message: error instanceof Error ? error.message : 'Database connection failed',
+        message: process.env.ARTHUR_POSTGRES_CUTOVER ? 'Database connection failed' : (error instanceof Error ? error.message : 'Database connection failed'),
       });
     }
   }

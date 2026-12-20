@@ -1,3 +1,5 @@
+import { cutoverGate, validateCutoverStartup } from './common/config/postgres-cutover';
+import { PrismaService } from './prisma/prisma.service';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -22,7 +24,8 @@ async function bootstrap() {
     }
   }
 
-  assertPostgresQaTarget(process.env);
+  const scope = validateCutoverStartup(process.env);
+  if (!scope) assertPostgresQaTarget(process.env);
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
@@ -31,8 +34,13 @@ async function bootstrap() {
   const host = process.env.HOST ?? '127.0.0.1';
 
   app.disable('x-powered-by');
-  if (process.env.ARTHUR_QA_PREVIEW === '1' || !['127.0.0.1','::1','localhost'].includes(host)) {
+  if (scope === 'rehearsal' || (!scope &&
+    (process.env.ARTHUR_QA_PREVIEW === '1' || !['127.0.0.1','::1','localhost'].includes(host)))) {
     app.use(previewGate(process.env.ARTHUR_QA_PREVIEW_TOKEN));
+  }
+  if (scope) {
+    const prisma = app.get(PrismaService);
+    app.use(cutoverGate(() => prisma.cutoverState()));
   }
   app.use(cookieParser());
   app.enableCors(buildCorsOptions());
@@ -59,6 +67,6 @@ async function bootstrap() {
 }
 
 void bootstrap().catch((error) => {
-  console.error('❌ Erro ao iniciar aplicação:', error);
+  console.error('❌ Erro ao iniciar aplicação:', process.env.ARTHUR_POSTGRES_CUTOVER ? 'configuração ou banco indisponível' : error);
   process.exit(1);
 });
