@@ -1,5 +1,5 @@
 import { NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { verifyGoogleQaIdentity } from './google-supabase-identity';
+import { googleQaIsEnabled, verifyGoogleQaIdentity } from './google-supabase-identity';
 
 const issuer = 'https://ubwpolbibgndwljkpqjk.supabase.co/auth/v1';
 const sub = 'fb027ddc-ff88-48a2-9769-938ed1c91962';
@@ -27,6 +27,21 @@ describe('Arthur Google QA verification', () => {
       .rejects.toBeInstanceOf(NotFoundException);
     await expect(verifyGoogleQaIdentity(fakeToken(), {}, api)).rejects.toBeInstanceOf(NotFoundException);
     expect(api).not.toHaveBeenCalled();
+  });
+
+  it('opens only the hosted rehearsal with its exact synthetic database and restricted role', () => {
+    const host = 'ep-bold-sea-b62675to.c-2.sa-east-1.aws.neon.tech';
+    const rehearsal = {
+      ...env, NODE_ENV:'production', ARTHUR_POSTGRES_CUTOVER:'rehearsal',
+      ARTHUR_POSTGRES_EXPECTED_HOST:host, ARTHUR_POSTGRES_EXPECTED_DATABASE:'arthur_ficticio',
+      ARTHUR_POSTGRES_URL:'postgres://arthur_render_preview_qa:fixture-only@'+host+'/arthur_ficticio',
+    };
+    expect(googleQaIsEnabled(rehearsal)).toBe(true);
+    expect(googleQaIsEnabled({...rehearsal, ARTHUR_POSTGRES_CUTOVER:'live'})).toBe(false);
+    expect(googleQaIsEnabled({...rehearsal, ARTHUR_POSTGRES_EXPECTED_DATABASE:'arthur_migracao'})).toBe(false);
+    expect(googleQaIsEnabled({...rehearsal, ARTHUR_POSTGRES_URL:rehearsal.ARTHUR_POSTGRES_URL.replace('arthur_render_preview_qa','owner')})).toBe(false);
+    expect(googleQaIsEnabled({...rehearsal, ARTHUR_POSTGRES_URL:rehearsal.ARTHUR_POSTGRES_URL.replace('/arthur_ficticio','/arthur_migracao')})).toBe(false);
+    expect(googleQaIsEnabled({...rehearsal, ARTHUR_POSTGRES_EXPECTED_HOST:'different.neon.tech'})).toBe(false);
   });
 
   it.each([

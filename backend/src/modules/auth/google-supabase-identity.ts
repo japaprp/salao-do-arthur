@@ -1,11 +1,28 @@
 import { NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { cutoverConnection } from '../../common/config/postgres-cutover';
 
 const project = 'https://ubwpolbibgndwljkpqjk.supabase.co';
 type SupabaseUser = { id?: unknown; email_confirmed_at?: unknown; identities?: { provider?: unknown }[]; };
 
 export function googleQaIsEnabled(env: NodeJS.ProcessEnv): boolean {
-  return env.ARTHUR_GOOGLE_QA === '1' && env.ARTHUR_POSTGRES_QA === '1' &&
-    env.NODE_ENV !== 'production' && !env.ARTHUR_POSTGRES_CUTOVER;
+  if (env.ARTHUR_GOOGLE_QA !== '1') return false;
+  if (!env.ARTHUR_POSTGRES_CUTOVER) {
+    return env.ARTHUR_POSTGRES_QA === '1' && env.NODE_ENV !== 'production';
+  }
+  // The hosted preview deliberately runs with NODE_ENV=production, but is isolated
+  // behind the rehearsal gate. Permit only the verified synthetic QA endpoint.
+  const qaHost = 'ep-bold-sea-b62675to.c-2.sa-east-1.aws.neon.tech';
+  if (env.ARTHUR_POSTGRES_CUTOVER !== 'rehearsal' || env.NODE_ENV !== 'production' ||
+      env.ARTHUR_POSTGRES_EXPECTED_HOST !== qaHost ||
+      env.ARTHUR_POSTGRES_EXPECTED_DATABASE !== 'arthur_ficticio') return false;
+  try {
+    const target = new URL(cutoverConnection(env, 'rehearsal'));
+    return target.hostname === qaHost &&
+      target.pathname === '/arthur_ficticio' &&
+      decodeURIComponent(target.username) === 'arthur_render_preview_qa';
+  } catch {
+    return false;
+  }
 }
 
 export async function verifyGoogleQaIdentity(
