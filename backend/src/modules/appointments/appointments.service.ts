@@ -26,7 +26,7 @@ import { FinanceService } from '../finance/finance.service';
 const ARTHUR_TIME_ZONE = 'America/Sao_Paulo';
 const BUSINESS_DAY_START_MINUTES = 9 * 60;
 const BUSINESS_DAY_END_MINUTES = 19 * 60;
-const SLOT_STEP_MINUTES = 30;
+const SLOT_STEP_MINUTES = 45;
 const CLIENT_FREE_CANCEL_WINDOW_MINUTES = 60;
 const LATE_CANCELLATION_MIN_FEE = 20;
 const LATE_CANCELLATION_PERCENT = 0.3;

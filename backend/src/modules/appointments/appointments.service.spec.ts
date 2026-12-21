@@ -182,7 +182,7 @@ describe('AppointmentsService', () => {
     appointmentsRepository.findTimeOffsByProfessionalAndDateRange.mockResolvedValue([
       {
         id: 'time-off-1',
-        startAt: new Date('2036-05-12T12:30:00-03:00'),
+        startAt: new Date('2036-05-12T13:00:00-03:00'),
         endAt: new Date('2036-05-12T13:30:00-03:00'),
       },
     ]);
@@ -202,19 +202,19 @@ describe('AppointmentsService', () => {
       label: '09:00 - 10:00',
     });
     expect(result).not.toContainEqual({
-      startAt: '2036-05-12T10:00:00-03:00',
-      endAt: '2036-05-12T11:00:00-03:00',
-      label: '10:00 - 11:00',
+      startAt: '2036-05-12T09:45:00-03:00',
+      endAt: '2036-05-12T10:45:00-03:00',
+      label: '09:45 - 10:45',
     });
     expect(result).toContainEqual({
-      startAt: '2036-05-12T11:30:00-03:00',
-      endAt: '2036-05-12T12:30:00-03:00',
-      label: '11:30 - 12:30',
+      startAt: '2036-05-12T12:00:00-03:00',
+      endAt: '2036-05-12T13:00:00-03:00',
+      label: '12:00 - 13:00',
     });
     expect(result).not.toContainEqual({
-      startAt: '2036-05-12T12:30:00-03:00',
-      endAt: '2036-05-12T13:30:00-03:00',
-      label: '12:30 - 13:30',
+      startAt: '2036-05-12T12:45:00-03:00',
+      endAt: '2036-05-12T13:45:00-03:00',
+      label: '12:45 - 13:45',
     });
   });
 
@@ -230,11 +230,45 @@ describe('AppointmentsService', () => {
       'tenant-1',
     );
     expect(slots.some(slot => slot.label.startsWith('09:00'))).toBe(false);
-    expect(slots.some(slot => slot.label.startsWith('09:30'))).toBe(false);
+    expect(slots.some(slot => slot.label.startsWith('09:45'))).toBe(false);
     expect(slots[0]).toEqual({
-      startAt: '2036-12-21T10:00:00-03:00', endAt: '2036-12-21T10:30:00-03:00', label: '10:00 - 10:30',
+      startAt: '2036-12-21T10:30:00-03:00', endAt: '2036-12-21T11:00:00-03:00', label: '10:30 - 11:00',
     });
-    expect(new Date(slots[0].startAt).toISOString()).toBe('2036-12-21T13:00:00.000Z');
+    expect(new Date(slots[0].startAt).toISOString()).toBe('2036-12-21T13:30:00.000Z');
+  });
+
+  it('offers starts every 45 minutes without rounding a service or adding a pause', async () => {
+    professionalsService.findByIdAndTenant.mockResolvedValue({ id: 'professional-1' });
+    servicesService.findByIdAndTenant.mockResolvedValue({ durationMinutes: 130 });
+    appointmentsRepository.findAvailabilityWindows.mockResolvedValue({
+      appointments: [],
+      timeOffs: [],
+    });
+    const query = { serviceId: 'service-1', professionalId: 'professional-1', date: '2036-12-21' };
+    const slots = await service.getAvailableSlots(query, 'tenant-1');
+    expect(slots.map(slot => slot.startAt.slice(11, 16))).toEqual([
+      '09:00', '09:45', '10:30', '11:15', '12:00', '12:45', '13:30',
+      '14:15', '15:00', '15:45', '16:30',
+    ]);
+    expect(slots[7].endAt).toBe('2036-12-21T16:25:00-03:00');
+
+    // A previous reservation that started on the old grid must still be respected.
+    servicesService.findByIdAndTenant.mockResolvedValue({ durationMinutes: 30 });
+    appointmentsRepository.findAvailabilityWindows.mockResolvedValue({
+      appointments: [{ id: 'existing', scheduledAt: new Date('2036-12-21T14:00:00-03:00'), durationMinutes: 130 }],
+      timeOffs: [],
+    });
+    const after = await service.getAvailableSlots(query, 'tenant-1');
+    expect(after.filter(slot => slot.startAt.slice(11, 16) >= '14:00')[0].startAt)
+      .toBe('2036-12-21T16:30:00-03:00');
+
+    // A slot that starts exactly when the previous service ends is still valid.
+    appointmentsRepository.findAvailabilityWindows.mockResolvedValue({
+      appointments: [{ id: 'exact-end', scheduledAt: new Date('2036-12-21T09:00:00-03:00'), durationMinutes: 45 }],
+      timeOffs: [],
+    });
+    const noPause = await service.getAvailableSlots(query, 'tenant-1');
+    expect(noPause[0].startAt).toBe('2036-12-21T09:45:00-03:00');
   });
 
   it('allows the authenticated client to reschedule their own appointment', async () => {
