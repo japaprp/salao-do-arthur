@@ -5,6 +5,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { GoogleLoginDto, LinkGoogleLoginDto } from './dto/google-login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RegisterAdminDto } from './dto/register-admin.dto';
@@ -33,6 +34,22 @@ export class AuthController {
     const authResponse = await this.authService.login(loginDto);
     this.setRefreshTokenCookie(response, authResponse.refreshToken);
     return authResponse;
+  }
+
+  @Post('google')
+  @Throttle({ default: { limit: 10, ttl: 15 * 60 * 1000 } })
+  async loginWithGoogle(@Body() dto: GoogleLoginDto, @Res({ passthrough: true }) response: Response) {
+    const auth = await this.authService.loginWithGoogle(dto);
+    this.setRefreshTokenCookie(response, auth.refreshToken);
+    return auth;
+  }
+
+  @Post('google/link')
+  @Throttle({ default: { limit: 5, ttl: 15 * 60 * 1000 } })
+  async linkGoogle(@Body() dto: LinkGoogleLoginDto, @Res({ passthrough: true }) response: Response) {
+    const auth = await this.authService.linkGoogle(dto);
+    this.setRefreshTokenCookie(response, auth.refreshToken);
+    return auth;
   }
 
   @Post('register')

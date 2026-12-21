@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service';
+import * as google from './google-supabase-identity';
 
 jest.mock('bcryptjs', () => ({
   compare: jest.fn(),
@@ -34,6 +35,7 @@ describe('AuthService', () => {
 
   const prismaService = {
     withTenant: jest.fn(),
+    $queryRaw: jest.fn(),
     refreshToken: {
       create: jest.fn(),
       findUnique: jest.fn(),
@@ -71,6 +73,60 @@ describe('AuthService', () => {
       prismaService as never,
       auditService as never,
     );
+  });
+
+  describe('Google QA account linking', () => {
+    const request = { tenantSubdomain: 'arthur-qa', accessToken: 'synthetic_token' };
+    const credentials = { ...request, email: 'existing@example.test', password: 'synthetic-password' };
+    const local = { id: 'existing-user', tenantId:'tenant-1', role:UserRole.CLIENT,
+      isActive:true, deletedAt:null, passwordHash:'synthetic-hash', email:credentials.email, updatedAt:fixedDate };
+    beforeEach(() => {
+      jest.spyOn(google, 'verifyGoogleQaIdentity').mockResolvedValue('fab027dd-ff88-48a2-9769-938ed1c91962');
+      prismaService.$queryRaw.mockReset();
+      tenantsService.findBySubdomain.mockResolvedValue({id:'tenant-1'});
+      usersService.findByEmailAndTenant.mockResolvedValue(local);
+      usersService.findByIdAndTenant.mockResolvedValue(local);
+      mockedBcrypt.compare.mockResolvedValue(true as never);
+      jwtService.sign.mockReturnValue('arthur-token');
+      prismaService.refreshToken.create.mockResolvedValue({token:'arthur-refresh'});
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('does not create any customer automatically on Google login', async () => {
+      prismaService.$queryRaw.mockResolvedValue([]);
+      await expect(service.loginWithGoogle(request)).rejects.toMatchObject({response:{code:'GOOGLE_LINK_REQUIRED'}});
+      expect(usersService.findByEmailAndTenant).not.toHaveBeenCalled();
+      expect(prismaService.refreshToken.create).not.toHaveBeenCalled();
+    });
+    it('links explicitly and issues a session for the original client ID', async () => {
+      prismaService.$queryRaw.mockResolvedValue([{user_id:local.id}]);
+      const result = await service.linkGoogle(credentials);
+      expect(mockedBcrypt.compare).toHaveBeenCalledWith(credentials.password, local.passwordHash);
+      expect(result.user).toMatchObject({id:local.id, tenantId:local.tenantId});
+      expect(result.user).not.toHaveProperty('passwordHash');
+      expect(prismaService.$queryRaw.mock.calls[0]).toContain(local.id);
+      expect(prismaService.refreshToken.create).toHaveBeenCalledWith(expect.objectContaining({
+        data:expect.objectContaining({userId:local.id}),
+      }));
+    });
+    it('rejects an existing manager, and a bad Arthur password, before any link write', async () => {
+      usersService.findByEmailAndTenant.mockResolvedValueOnce({...local,role:UserRole.OWNER});
+      await expect(service.linkGoogle(credentials)).rejects.toBeInstanceOf(UnauthorizedException);
+      mockedBcrypt.compare.mockResolvedValueOnce(false as never);
+      await expect(service.linkGoogle(credentials)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(prismaService.$queryRaw).not.toHaveBeenCalled();
+    });
+    it('does not take over a Google identity already bound to another user', async () => {
+      prismaService.$queryRaw.mockResolvedValue([]);
+      await expect(service.linkGoogle(credentials)).rejects.toBeInstanceOf(ConflictException);
+      expect(prismaService.refreshToken.create).not.toHaveBeenCalled();
+    });
+    it('uses the original account for a previously linked Google login', async () => {
+      prismaService.$queryRaw.mockResolvedValue([{id:local.id}]);
+      const result = await service.loginWithGoogle(request);
+      expect(usersService.findByIdAndTenant).toHaveBeenCalledWith(local.id,local.tenantId);
+      expect(result.user.id).toBe(local.id);
+    });
   });
 
   it('returns access token and refresh token on successful login', async () => {
